@@ -26,7 +26,7 @@ import {
   recordLoginFailure,
 } from './throttle.service.js';
 import { verifyTurnstile } from './turnstile.service.js';
-import { confirmMfaSetup, beginMfaSetup, verifyMfaCode } from './mfa.service.js';
+import { confirmMfaSetup, beginMfaSetup, isPlatformMfaEnforced, verifyMfaCode } from './mfa.service.js';
 import {
   createRefreshSession,
   revokeAllUserSessions,
@@ -131,7 +131,7 @@ export async function login({ config, redis, body, ip, resHelpers, logger }) {
   await clearLoginFailures({ redis, email, ip });
 
   const platformAdmin = await PlatformAdmin.findOne({ userId: user._id, status: 'active' });
-  if (platformAdmin?.mfaRequired) {
+  if (platformAdmin?.mfaRequired && isPlatformMfaEnforced(config)) {
     if (!user.mfaEnabled) {
       return {
         mfaSetupRequired: true,

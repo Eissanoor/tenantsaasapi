@@ -4,6 +4,7 @@ import { forbiddenError, notFoundError, unauthorizedError } from '../core/errors
 import { verifyAccessToken } from '../modules/auth/token.service.js';
 import { loadAuthContext, readScopeHeaders, resolveTenantContext } from '../modules/auth/session.service.js';
 import { assertModuleEntitled } from '../modules/saas/entitlement.service.js';
+import { isPlatformMfaEnforced } from '../modules/auth/mfa.service.js';
 
 function isObjectId(value) {
   return typeof value === 'string' && /^[a-fA-F0-9]{24}$/.test(value) && mongoose.isValidObjectId(value);
@@ -46,7 +47,11 @@ export function requirePlatformAdmin(permission) {
       return;
     }
 
-    if (req.auth.platformAdmin.mfaRequired && !req.auth.user.mfaEnabled) {
+    if (
+      isPlatformMfaEnforced(req.auth.config) &&
+      req.auth.platformAdmin.mfaRequired &&
+      !req.auth.user.mfaEnabled
+    ) {
       next(forbiddenError('Platform MFA is required'));
       return;
     }

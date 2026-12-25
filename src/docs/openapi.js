@@ -46,7 +46,7 @@ registry.registerComponent('securitySchemes', 'bearerAuth', {
   scheme: 'bearer',
   bearerFormat: 'JWT',
   description:
-    'Paste `data.accessToken` from a completed login or MFA response. Scalar sends it as `Authorization: Bearer <token>`.',
+    'Paste `data.accessToken` from a completed login. Scalar sends it as `Authorization: Bearer <token>`.',
 });
 
 registry.registerPath({
@@ -148,23 +148,13 @@ The superadmin manages the whole platform: catalogue modules, business types, an
 2. Run \`npm run seed:platform-admin\`.
 3. Use that same email and password in Scalar. There is no default production password.
 
-### First superadmin login (MFA setup)
+### Superadmin login
 
 1. Open **Auth → POST /api/v1/auth/login**.
-2. Send the superadmin email and password.
-3. A correct password returns \`mfaSetupRequired: true\` and \`mfaToken\`. Copy \`mfaToken\`. This response does **not** include \`accessToken\` yet.
-4. Open **POST /api/v1/auth/mfa/setup** and send \`{ "mfaToken": "<mfaToken>" }\` with no \`code\`.
-5. Copy \`data.secret\` into an authenticator app (Google Authenticator, Authy, or similar). You can also open \`data.otpauthUrl\`.
-6. Call **POST /api/v1/auth/mfa/setup** again with \`{ "mfaToken": "<mfaToken>", "code": "<6-digit code>" }\`.
-7. Copy \`data.accessToken\`. In Scalar, open **Authentication**, choose **Bearer**, and paste the token.
-8. Call **GET /api/v1/platform/tenants**. Superadmin routes need the Bearer token only.
-
-### Later superadmin logins
-
-1. \`POST /api/v1/auth/login\` with the superadmin email and password.
-2. The response is \`mfaRequired: true\` plus \`mfaToken\`.
-3. \`POST /api/v1/auth/mfa/verify\` with \`{ "mfaToken": "<mfaToken>", "code": "<6-digit code>" }\`.
-4. Paste the new \`data.accessToken\` into Scalar Authentication.
+2. Send \`PLATFORM_ADMIN_EMAIL\` and \`PLATFORM_ADMIN_PASSWORD\` from \`.env\`.
+3. A successful login returns \`accessToken\`, \`csrfToken\`, and \`platformAdmin: true\`.
+4. Copy \`data.accessToken\`. In Scalar, open **Authentication**, choose **Bearer**, and paste the token.
+5. Call **GET /api/v1/platform/tenants**. Superadmin routes need the Bearer token only.
 
 ## Business admin login (tenant owner)
 
@@ -193,7 +183,7 @@ A business admin token can call tenant routes for that business. Platform routes
 
 ## Using the token in Scalar
 
-After login or MFA, copy \`data.accessToken\`. Open the Authentication panel, select Bearer, paste the token, then Test Request on a protected route.
+After login, copy \`data.accessToken\`. Open the Authentication panel, select Bearer, paste the token, then Test Request on a protected route.
 
 Access tokens expire (default 10 minutes). Call **POST /api/v1/auth/refresh** with the \`refresh_token\` cookie and header \`x-csrf-token\` set to \`data.csrfToken\` from the completed login.
 
@@ -226,7 +216,7 @@ export function generateOpenApiDocument() {
       {
         name: 'Auth',
         description:
-          'Superadmin and business admin both start at POST /api/v1/auth/login. Superadmin then completes MFA. Business admin accepts an invitation first, then logs in with email and password.',
+          'Superadmin and business admin both start at POST /api/v1/auth/login. Superadmin login returns an access token from email and password. Business admin accepts an invitation first, then logs in with email and password.',
       },
       {
         name: 'Session',
@@ -236,7 +226,7 @@ export function generateOpenApiDocument() {
       {
         name: 'Platform',
         description:
-          'Superadmin routes. Complete MFA login, paste the Bearer token, then call these endpoints. Business admin tokens cannot use this group.',
+          'Superadmin routes. Login, paste the Bearer token, then call these endpoints. Business admin tokens cannot use this group.',
       },
       {
         name: 'Tenant',

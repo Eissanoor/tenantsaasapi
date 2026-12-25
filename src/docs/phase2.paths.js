@@ -20,14 +20,6 @@ const bodies = {
     token: z.string(),
     password: z.string(),
   }),
-  '/api/v1/auth/mfa/setup': z.object({
-    mfaToken: z.string(),
-    code: z.string().optional(),
-  }),
-  '/api/v1/auth/mfa/verify': z.object({
-    mfaToken: z.string(),
-    code: z.string(),
-  }),
   '/api/v1/session/workspace': z.object({
     tenantId: objectId,
     branchId: objectId.optional(),
@@ -91,13 +83,6 @@ const bodyExamples = {
     token: 'invitation-token-from-onboard-response',
     name: 'Business Owner',
     password: 'OwnerPass123!',
-  },
-  '/api/v1/auth/mfa/setup': {
-    mfaToken: 'mfa-token-from-login',
-  },
-  '/api/v1/auth/mfa/verify': {
-    mfaToken: 'mfa-token-from-login',
-    code: '123456',
   },
   '/api/v1/platform/tenants': {
     name: 'City Battery Shop',
@@ -166,9 +151,8 @@ Both administrator types use this same login route.
 
 **Superadmin**
 1. Send \`PLATFORM_ADMIN_EMAIL\` and \`PLATFORM_ADMIN_PASSWORD\` from \`.env\`.
-2. First login returns \`mfaSetupRequired: true\` and \`mfaToken\`. Continue at POST /api/v1/auth/mfa/setup.
-3. Later logins return \`mfaRequired: true\` and \`mfaToken\`. Continue at POST /api/v1/auth/mfa/verify.
-4. Superadmin login does not return \`accessToken\` until MFA succeeds.
+2. A successful login returns \`accessToken\`, \`csrfToken\`, and \`platformAdmin: true\`.
+3. Paste \`accessToken\` into Scalar Authentication, then call GET /api/v1/platform/tenants.
 
 **Business admin (tenant owner)**
 1. The owner must already have accepted the invitation from POST /api/v1/auth/invitations/accept.
@@ -182,8 +166,17 @@ After repeated failures, include \`turnstileToken: "dev-pass"\` in local develop
     successExample: {
       success: true,
       data: {
-        mfaSetupRequired: true,
-        mfaToken: 'mfa-token-from-login',
+        accessToken: 'jwt-access-token',
+        expiresIn: 600,
+        csrfToken: 'csrf-token',
+        user: {
+          id: '64b0f0f0f0f0f0f0f0f0f0f0',
+          name: 'Platform Admin',
+          email: 'admin@tenantsaas.local',
+          status: 'active',
+          mfaEnabled: false,
+        },
+        platformAdmin: true,
       },
       requestId: 'req-example',
     },
@@ -204,17 +197,6 @@ After repeated failures, include \`turnstileToken: "dev-pass"\` in local develop
               mfaEnabled: false,
             },
             platformAdmin: false,
-          },
-          requestId: 'req-example',
-        },
-      },
-      superadminLaterLogin: {
-        summary: 'Later superadmin login asks for an MFA code',
-        value: {
-          success: true,
-          data: {
-            mfaRequired: true,
-            mfaToken: 'mfa-token-from-login',
           },
           requestId: 'req-example',
         },
@@ -276,64 +258,6 @@ If the email already has an active account, accept the invitation after signing 
     public: true,
   },
   {
-    method: 'post',
-    path: '/api/v1/auth/mfa/setup',
-    tag: 'Auth',
-    summary: 'Start or confirm superadmin MFA setup',
-    description: `
-First superadmin login only.
-
-1. Login returns \`mfaSetupRequired\` and \`mfaToken\`.
-2. Call this route with \`mfaToken\` and no \`code\` to receive \`secret\` and \`otpauthUrl\`.
-3. Add \`secret\` to an authenticator app.
-4. Call this route again with \`mfaToken\` and the 6-digit \`code\`.
-5. Copy \`data.accessToken\` into Scalar Authentication. \`platformAdmin\` is \`true\`.
-
-The MFA token expires after 10 minutes. If it expires, login again.
-    `.trim(),
-    public: true,
-    successExample: {
-      success: true,
-      data: {
-        secret: 'BASE32SECRET',
-        otpauthUrl: 'otpauth://totp/tenantSaaS:admin@tenantsaas.local?secret=BASE32SECRET&issuer=tenantSaaS',
-      },
-      requestId: 'req-example',
-    },
-  },
-  {
-    method: 'post',
-    path: '/api/v1/auth/mfa/verify',
-    tag: 'Auth',
-    summary: 'Verify a superadmin MFA code',
-    description: `
-Later superadmin logins.
-
-1. Login returns \`mfaRequired\` and \`mfaToken\`.
-2. Send \`mfaToken\` and the current 6-digit authenticator \`code\`.
-3. Copy \`data.accessToken\` into Scalar Authentication.
-4. Call Platform routes such as GET /api/v1/platform/tenants.
-    `.trim(),
-    public: true,
-    successExample: {
-      success: true,
-      data: {
-        accessToken: 'jwt-access-token',
-        expiresIn: 600,
-        csrfToken: 'csrf-token',
-        user: {
-          id: '64b0f0f0f0f0f0f0f0f0f0f0',
-          name: 'Platform Admin',
-          email: 'admin@tenantsaas.local',
-          status: 'active',
-          mfaEnabled: true,
-        },
-        platformAdmin: true,
-      },
-      requestId: 'req-example',
-    },
-  },
-  {
     method: 'get',
     path: '/api/v1/auth/sessions',
     tag: 'Auth',
@@ -378,7 +302,7 @@ Call this after pasting a Bearer token.
     path: '/api/v1/platform/business-types',
     tag: 'Platform',
     summary: 'List business types',
-    description: 'Superadmin only. Complete MFA login and paste the Bearer token. Copy a business type `id` for tenant onboarding.',
+    description: 'Superadmin only. Login and paste the Bearer token. Copy a business type `id` for tenant onboarding.',
     auth: true,
   },
   {
@@ -412,7 +336,7 @@ Call this after pasting a Bearer token.
     path: '/api/v1/platform/tenants',
     tag: 'Platform',
     summary: 'List tenants',
-    description: 'Superadmin only. Use this after MFA login to confirm the Bearer token works.',
+    description: 'Superadmin only. Use this after login to confirm the Bearer token works.',
     auth: true,
   },
   {

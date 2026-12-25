@@ -41,7 +41,7 @@ Then open:
 
 `npm run db:setup` initiates a single-node replica set named `rs0`. That is for local development only, not high availability.
 
-`npm run seed:platform-admin` reads `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` from the environment. There is no public signup and no default production password. The first platform login requires MFA setup.
+`npm run seed:platform-admin` reads `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` from the environment. There is no public signup and no default production password. Local development login returns `accessToken` from that email and password. Test and production platform login still require MFA.
 
 Local Turnstile uses the `local-dev` secret. After repeated failed logins, send `turnstileToken: "dev-pass"`.
 

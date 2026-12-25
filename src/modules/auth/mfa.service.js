@@ -3,6 +3,10 @@ import { unauthorizedError, validationError } from '../../core/errors/AppError.j
 import { decryptSecret, encryptSecret } from '../../utils/crypto.js';
 import { User } from './user.model.js';
 
+export function isPlatformMfaEnforced(config) {
+  return config?.NODE_ENV !== 'development';
+}
+
 export function createTotp(secret, email) {
   return new OTPAuth.TOTP({
     issuer: 'tenantSaaS',
