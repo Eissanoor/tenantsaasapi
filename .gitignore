@@ -9,3 +9,4 @@ logs/
 .DS_Store
 openapi.generated.json
 .cache/
+README.md
