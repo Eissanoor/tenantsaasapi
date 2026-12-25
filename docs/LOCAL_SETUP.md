@@ -1,0 +1,105 @@
+# Local backend setup
+
+This backend is a JavaScript ES-module Express API. Phase 1 starts the process, validates configuration, and exposes health and documentation routes. Phase 2 adds identity, tenant onboarding, and scoped session bootstrap.
+
+## Requirements
+
+- Node.js 22 or later
+- npm
+- MongoDB replica set (standalone MongoDB cannot run the later transaction workflows)
+- Three Redis endpoints: cache, queue, and security
+
+Preferred local stack: Docker Compose.
+
+## Preferred path: Docker Compose
+
+```bash
+npm ci
+copy .env.example .env
+```
+
+On macOS or Linux use `cp .env.example .env`.
+
+Edit `.env` and replace the placeholder secrets with strong random values. Keep local URLs on `127.0.0.1`.
+
+```bash
+docker compose up -d
+npm run db:setup
+npm run db:migrate
+npm run db:seed
+npm run seed:platform-admin
+npm run dev
+```
+
+Then open:
+
+- Liveness: http://localhost:5000/health/live
+- Readiness: http://localhost:5000/health/ready
+- API root: http://localhost:5000/api/v1
+- Scalar docs: http://localhost:5000/docs
+- OpenAPI: http://localhost:5000/openapi.json
+
+`npm run db:setup` initiates a single-node replica set named `rs0`. That is for local development only, not high availability.
+
+`npm run seed:platform-admin` reads `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` from the environment. There is no public signup and no default production password. The first platform login requires MFA setup.
+
+Local Turnstile uses the `local-dev` secret. After repeated failed logins, send `turnstileToken: "dev-pass"`.
+
+## Replica set notes
+
+A replica set is required before transaction tests. Initialize it and wait until readiness reports `replicaSet: up`.
+
+If MongoDB is already installed as a Windows service on port `27017` and is **standalone**, do not convert that service unless you intend to. Use the fallback below so this project gets its own replica set on port `27018`.
+
+## Fallback path without Docker
+
+This machine can start a project-only replica set and Redis-compatible servers:
+
+```bash
+npm run deps:local
+```
+
+Keep that process open. In a second terminal, set:
+
+```dotenv
+MONGODB_URI=mongodb://127.0.0.1:27018/tenant_saas?replicaSet=rs0
+REDIS_CACHE_URL=redis://127.0.0.1:6379
+REDIS_QUEUE_URL=redis://127.0.0.1:6380
+REDIS_SECURITY_URL=redis://127.0.0.1:6381
+```
+
+Then:
+
+```bash
+npm run db:setup
+npm run db:migrate
+npm run db:seed
+npm run seed:platform-admin
+npm run dev
+```
+
+`deps:local` uses the installed `mongod` binary and disposable Redis-compatible processes. Docker Compose remains the documented default.
+
+If `npm run dev` fails with `ECONNREFUSED 127.0.0.1:6379`, Redis is not running. Start `npm run deps:local` first and keep that terminal open. The API cannot start without Redis.
+
+## Useful commands
+
+```bash
+npm run lint
+npm run test
+npm run test:integration
+npm run docs:generate
+npm run db:migrate
+npm run db:seed
+npm run seed:platform-admin
+```
+
+Integration tests start a disposable MongoDB replica set and Redis processes. They do not bind the production port.
+
+## Invalid configuration
+
+The process refuses to start when required environment variables are missing or unsafe. There is no fallback production signing secret.
+
+## Stop
+
+Press `Ctrl+C`. The server closes HTTP, Redis, and MongoDB connections before exit.

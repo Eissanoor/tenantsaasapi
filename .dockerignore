@@ -1,0 +1,9 @@
+node_modules
+coverage
+.env
+.env.local
+.data
+.git
+docs
+tests
+*.md

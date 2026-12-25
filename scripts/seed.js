@@ -1,0 +1,53 @@
+import { loadEnv } from '../src/config/env.js';
+import { createLogger } from '../src/config/logger.js';
+import { connectDatabase, disconnectDatabase } from '../src/infrastructure/database/connection.js';
+import { ensureIndexes } from '../src/infrastructure/database/indexes.js';
+import { BusinessType } from '../src/modules/tenants/businessType.model.js';
+import { Module } from '../src/modules/tenants/module.model.js';
+
+const MODULES = [
+  { name: 'Sales', code: 'sales', permissions: ['sales.read', 'sales.create', 'sales.post', 'sales.return'] },
+  {
+    name: 'Inventory',
+    code: 'inventory',
+    permissions: ['inventory.read', 'inventory.transfer', 'inventory.adjust'],
+  },
+  { name: 'Accounts', code: 'accounts', permissions: ['accounts.read', 'journals.post'] },
+];
+
+async function main() {
+  const config = loadEnv();
+  const logger = createLogger(config);
+
+  if (config.NODE_ENV === 'production') {
+    throw new Error('Refusing to run development seed scaffolding in production');
+  }
+
+  await connectDatabase(config.MONGODB_URI, logger);
+  await ensureIndexes();
+
+  const moduleIds = [];
+  for (const item of MODULES) {
+    const existing = await Module.findOne({ code: item.code });
+    const moduleDoc = existing || (await Module.create(item));
+    moduleIds.push(moduleDoc._id);
+  }
+
+  const existingType = await BusinessType.findOne({ code: 'battery-shop' });
+  if (!existingType) {
+    await BusinessType.create({
+      name: 'Battery Shop',
+      code: 'battery-shop',
+      description: 'Retail battery sales and service',
+      defaultModuleIds: moduleIds,
+    });
+  }
+
+  logger.info('phase 2 catalogue seed completed');
+  await disconnectDatabase(logger);
+}
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exit(1);
+});

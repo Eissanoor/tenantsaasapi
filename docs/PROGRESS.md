@@ -1,0 +1,86 @@
+# Backend development progress
+
+- [x] Phase 01 — foundation
+- [x] Phase 02 — identity and tenant management
+- [ ] Phase 03 — reliability
+- [ ] Phase 04 — Redis cache management
+- [ ] Phase 05 — product and master data
+- [ ] Phase 06 — inventory and warehouse
+- [ ] Phase 07 — accounting and finance
+- [ ] Phase 08 — sales, purchasing and POS
+- [ ] Phase 09 — fast APIs
+- [ ] Phase 10 — reports and background jobs
+- [ ] Phase 11 — offline synchronization
+- [ ] Phase 12 — subscriptions and support
+- [ ] Phase 13 — services and tailoring
+- [ ] Phase 14 — manufacturing and MRP
+- [ ] Phase 15 — quality and production costing
+- [ ] Phase 16 — project management
+- [ ] Phase 17 — production deployment
+- [ ] Phase 18 — final architecture audit
+
+## Phase 01 — foundation
+
+- Status: verified
+- Models: none
+- Changed files: project foundation under `src/`, `scripts/`, `tests/`, `docs/`, Docker/Compose, ESLint, env example, lockfile
+- OpenAPI paths: `GET /health/live`, `GET /health/ready`, `GET /api/v1`, `GET /openapi.json`, `GET /docs`
+- Permissions: none. Health and development docs are public. Production docs restriction is Phase 17.
+- Commands run:
+  - `npm ci` — clean install succeeded, 327 packages, 0 vulnerabilities
+  - `npm run lint` — passed
+  - `npm run test` — 3 files, 7 tests passed
+  - `npm run test:integration` — 4 files, 9 tests passed, including replica-set commit and rollback
+  - `npm run docs:generate` — wrote `docs/contracts/openapi.json`
+  - `npm run db:setup` — initiated local replica set `rs0` on `127.0.0.1:27018`
+  - `npm run db:migrate` / `npm run db:seed` — scaffolding ran with no Phase 1 data
+  - `npm run start` and `npm run dev` — server started on port 5000
+- Isolation/security verification: not applicable until Phase 2. Phase 1 checked invalid env failure, safe 404 envelope, request IDs, Helmet/CORS, and readiness without leaking connection strings.
+- Runtime evidence:
+  - `GET /health/live` returned 200 `{ status: "live" }`
+  - `GET /health/ready` returned 200 with MongoDB replica set and all three Redis checks up
+  - After stopping mongod, live stayed 200 and ready returned 503 with `mongodb: down`
+  - Scalar `/docs` rendered the documented health and API root operations
+  - Graceful stop closed HTTP, Redis, and MongoDB connections
+- Known issues:
+  - Docker is not installed on this workstation, so `docker compose up -d` was not executed here. Compose files are present. Local verification used a project replica set on port 27018 and Redis-compatible test servers.
+  - The existing Windows MongoDB service on port 27017 is standalone and was left unchanged.
+  - `npm ci` emitted engine warnings from transitive packages that prefer Node `>=22.18`. Current Node is `v22.17.0`. Tests still passed.
+- Review/approval: Phase 1 was implemented and later Phase 2 was requested.
+
+## Phase 02 — identity and tenant management
+
+- Status: implemented, waiting for gate review
+- Models: User, Tenant, BusinessType, TenantMembership, Branch, Role, Module, TenantModule, RefreshToken, TenantSettings, early PlatformAdmin
+- Changed files: identity models, auth/session/platform/tenant services, permission and entitlement middleware, `/api/v1` routes, OpenAPI/Scalar docs, seed scripts, isolation tests
+- OpenAPI paths: auth, session bootstrap/workspace, platform business types/modules/tenants, branches, roles, memberships, settings
+- Permissions: platform codes and tenant codes from the README, plus `branches.manage` and `memberships.manage`. Tenant roles cannot grant platform authority.
+- Commands run:
+  - `npm run lint` — passed
+  - `npm run test` — 4 files, 10 tests passed
+  - `npm run test:integration` — 5 files, 17 tests passed
+  - `npm run docs:generate` — wrote Phase 2 OpenAPI contract
+  - `npm run db:migrate` — Phase 2 indexes ensured
+  - `npm run db:seed` — Battery Shop catalogue seeded
+  - `npm run seed:platform-admin` — first platform admin created from environment credentials
+- Isolation/security verification:
+  - Platform admin login requires MFA
+  - Owner A cannot read tenant B memberships
+  - Cashier cannot create roles or call platform routes
+  - Cashier assigned to branch A cannot read branch A2
+  - Refresh reuse revokes the token family
+  - Third failed login returns 429 with `Retry-After`
+  - CAPTCHA is required after repeated failures; `test-pass` recovers in test
+  - Session revoke immediately invalidates the access token
+  - Suspended tenant access returns 404
+- Runtime evidence:
+  - `GET /health/ready` returned 200
+  - Local platform login returned MFA challenge, then access token after TOTP confirm
+  - `GET /api/v1/platform/tenants` returned 200 for the platform admin
+  - Scalar `/docs` listed Auth, Session, Platform and Tenant groups
+  - Scalar login Test Request returned `200 OK`
+- Known issues:
+  - Real subscriptions are not implemented. Development/test entitlements allow a module only when `TenantModule.enabled` is true. Production entitlement checks fail closed until Phase 12.
+  - Invitation and reset tokens are returned only outside production, because email delivery is not in this phase.
+  - Docker is still unavailable on this workstation.
+- Review/approval: waiting for Phase 2 gate review. Phase 3 has not started.

@@ -1,0 +1,122 @@
+import { config as loadDotenv } from 'dotenv';
+import { z } from 'zod';
+import { ERROR_CODES } from '../core/errors/errorCodes.js';
+import { AppError } from '../core/errors/AppError.js';
+
+const PLACEHOLDER_PATTERN = /replace-with-|changeme|example-secret/i;
+
+const booleanFromString = z
+  .enum(['true', 'false'])
+  .transform((value) => value === 'true');
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(5000),
+    API_PREFIX: z
+      .string()
+      .regex(/^\/[A-Za-z0-9/_-]*$/, 'API_PREFIX must be a path starting with /')
+      .default('/api/v1'),
+    MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
+    REDIS_CACHE_URL: z.string().min(1, 'REDIS_CACHE_URL is required'),
+    REDIS_QUEUE_URL: z.string().min(1, 'REDIS_QUEUE_URL is required'),
+    REDIS_SECURITY_URL: z.string().min(1, 'REDIS_SECURITY_URL is required'),
+    CORS_ORIGINS: z.string().min(1, 'CORS_ORIGINS is required'),
+    PUBLIC_APP_URL: z.string().url('PUBLIC_APP_URL must be a valid URL'),
+    ACCESS_TOKEN_SECRET: z.string().min(32, 'ACCESS_TOKEN_SECRET must be at least 32 characters'),
+    REFRESH_TOKEN_PEPPER: z.string().min(32, 'REFRESH_TOKEN_PEPPER must be at least 32 characters'),
+    ACCESS_TOKEN_TTL: z.string().min(1).default('10m'),
+    REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(14),
+    COOKIE_SECURE: booleanFromString.default('false'),
+    TURNSTILE_SITE_KEY: z.string().min(1, 'TURNSTILE_SITE_KEY is required'),
+    TURNSTILE_SECRET_KEY: z.string().min(1, 'TURNSTILE_SECRET_KEY is required'),
+    STORAGE_ENDPOINT: z.string().min(1, 'STORAGE_ENDPOINT is required'),
+    STORAGE_BUCKET: z.string().min(1, 'STORAGE_BUCKET is required'),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    DOCS_ENABLED: booleanFromString.default('true'),
+    TRUST_PROXY: booleanFromString.default('false'),
+  })
+  .superRefine((value, ctx) => {
+    const origins = value.CORS_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean);
+
+    if (origins.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CORS_ORIGINS'],
+        message: 'CORS_ORIGINS must contain at least one exact origin',
+      });
+    }
+
+    if (origins.includes('*')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CORS_ORIGINS'],
+        message: 'CORS_ORIGINS cannot use a wildcard',
+      });
+    }
+
+    if (value.NODE_ENV === 'production') {
+      if (!value.COOKIE_SECURE) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['COOKIE_SECURE'],
+          message: 'COOKIE_SECURE must be true in production',
+        });
+      }
+
+      if (PLACEHOLDER_PATTERN.test(value.ACCESS_TOKEN_SECRET)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ACCESS_TOKEN_SECRET'],
+          message: 'ACCESS_TOKEN_SECRET cannot use a placeholder in production',
+        });
+      }
+
+      if (PLACEHOLDER_PATTERN.test(value.REFRESH_TOKEN_PEPPER)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['REFRESH_TOKEN_PEPPER'],
+          message: 'REFRESH_TOKEN_PEPPER cannot use a placeholder in production',
+        });
+      }
+    }
+  });
+
+function formatEnvIssues(issues) {
+  return issues.map((issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`).join('; ');
+}
+
+export function loadEnv(source = process.env, { loadFile = true } = {}) {
+  if (loadFile && source === process.env && process.env.NODE_ENV !== 'test') {
+    loadDotenv();
+  }
+
+  const parsed = envSchema.safeParse(source);
+
+  if (!parsed.success) {
+    throw new AppError({
+      code: ERROR_CODES.CONFIG_ERROR,
+      message: `Invalid environment configuration: ${formatEnvIssues(parsed.error.issues)}`,
+      statusCode: 500,
+      expose: true,
+    });
+  }
+
+  const corsOrigins = parsed.data.CORS_ORIGINS.split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  if (parsed.data.NODE_ENV !== 'production') {
+    corsOrigins.push(
+      `http://localhost:${parsed.data.PORT}`,
+      `http://127.0.0.1:${parsed.data.PORT}`,
+    );
+  }
+
+  return Object.freeze({
+    ...parsed.data,
+    corsOrigins: [...new Set(corsOrigins)],
+    isProduction: parsed.data.NODE_ENV === 'production',
+    isTest: parsed.data.NODE_ENV === 'test',
+  });
+}
