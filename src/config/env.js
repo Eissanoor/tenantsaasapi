@@ -18,6 +18,7 @@ const envSchema = z
       .regex(/^\/[A-Za-z0-9/_-]*$/, 'API_PREFIX must be a path starting with /')
       .default('/api/v1'),
     MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
+    REDIS_URL: z.string().min(1).optional(),
     REDIS_CACHE_URL: z.string().min(1, 'REDIS_CACHE_URL is required'),
     REDIS_QUEUE_URL: z.string().min(1, 'REDIS_QUEUE_URL is required'),
     REDIS_SECURITY_URL: z.string().min(1, 'REDIS_SECURITY_URL is required'),
@@ -86,12 +87,77 @@ function formatEnvIssues(issues) {
   return issues.map((issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`).join('; ');
 }
 
+function isLoopbackUrl(value = '') {
+  try {
+    const normalized = String(value)
+      .replace(/^mongodb\+srv/i, 'https')
+      .replace(/^mongodb/i, 'http')
+      .replace(/^rediss/i, 'https')
+      .replace(/^redis/i, 'http');
+    const hostname = new URL(normalized).hostname.replace(/^\[|\]$/g, '');
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+  } catch {
+    return /localhost|127\.0\.0\.1|\[::1\]/i.test(String(value));
+  }
+}
+
+function applyRedisUrlFallback(source) {
+  const hostedRedisUrl =
+    source.REDIS_URL && !isLoopbackUrl(source.REDIS_URL) ? source.REDIS_URL : '';
+  const onVercel = process.env.VERCEL === '1';
+
+  const resolveRedisUrl = (current) => {
+    if (current && !(onVercel && isLoopbackUrl(current))) {
+      return current;
+    }
+
+    return hostedRedisUrl || current;
+  };
+
+  return {
+    ...source,
+    REDIS_CACHE_URL: resolveRedisUrl(source.REDIS_CACHE_URL),
+    REDIS_QUEUE_URL: resolveRedisUrl(source.REDIS_QUEUE_URL),
+    REDIS_SECURITY_URL: resolveRedisUrl(source.REDIS_SECURITY_URL),
+  };
+}
+
+function assertHostedDatastores(config) {
+  if (process.env.VERCEL !== '1') {
+    return;
+  }
+
+  const localEntries = [
+    ['MONGODB_URI', config.MONGODB_URI],
+    ['REDIS_CACHE_URL', config.REDIS_CACHE_URL],
+    ['REDIS_QUEUE_URL', config.REDIS_QUEUE_URL],
+    ['REDIS_SECURITY_URL', config.REDIS_SECURITY_URL],
+  ].filter(([, value]) => isLoopbackUrl(value));
+
+  if (localEntries.length === 0) {
+    return;
+  }
+
+  const names = localEntries.map(([name]) => name).join(', ');
+  throw new AppError({
+    code: ERROR_CODES.CONFIG_ERROR,
+    message: `Invalid environment configuration: ${names} cannot use localhost on Vercel. Set hosted MongoDB and Redis URLs in the Vercel project environment variables.`,
+    statusCode: 500,
+    expose: true,
+  });
+}
+
 export function loadEnv(source = process.env, { loadFile = true } = {}) {
-  if (loadFile && source === process.env && process.env.NODE_ENV !== 'test') {
+  if (
+    loadFile &&
+    source === process.env &&
+    process.env.NODE_ENV !== 'test' &&
+    process.env.VERCEL !== '1'
+  ) {
     loadDotenv();
   }
 
-  const parsed = envSchema.safeParse(source);
+  const parsed = envSchema.safeParse(applyRedisUrlFallback(source));
 
   if (!parsed.success) {
     throw new AppError({
@@ -101,6 +167,8 @@ export function loadEnv(source = process.env, { loadFile = true } = {}) {
       expose: true,
     });
   }
+
+  assertHostedDatastores(parsed.data);
 
   const corsOrigins = parsed.data.CORS_ORIGINS.split(',')
     .map((origin) => origin.trim())

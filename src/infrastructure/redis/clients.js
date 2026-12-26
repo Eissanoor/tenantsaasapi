@@ -30,10 +30,12 @@ export async function connectRedis(config, logger) {
         client.disconnect();
       }),
     );
-    throw new Error(
-      `Redis is unavailable (${error.message}). Start Redis with docker compose up -d or npm run deps:local, then retry.`,
-      { cause: error },
-    );
+    const hint =
+      process.env.VERCEL === '1'
+        ? 'Set REDIS_CACHE_URL, REDIS_QUEUE_URL, and REDIS_SECURITY_URL, or REDIS_URL, to a hosted Redis instance in the Vercel project environment variables.'
+        : 'Start Redis with docker compose up -d or npm run deps:local, then retry.';
+
+    throw new Error(`Redis is unavailable (${error.message}). ${hint}`, { cause: error });
   }
 
   logger.info('redis clients connected');

@@ -60,4 +60,21 @@ describe('loadEnv', () => {
       ),
     ).toThrow(/wildcard/);
   });
+
+  it('uses REDIS_URL when the split Redis URLs are omitted', () => {
+    const config = loadEnv(
+      {
+        ...validEnv,
+        REDIS_URL: 'rediss://default:token@example.upstash.io:6379',
+        REDIS_CACHE_URL: '',
+        REDIS_QUEUE_URL: '',
+        REDIS_SECURITY_URL: '',
+      },
+      { loadFile: false },
+    );
+
+    expect(config.REDIS_CACHE_URL).toBe('rediss://default:token@example.upstash.io:6379');
+    expect(config.REDIS_QUEUE_URL).toBe('rediss://default:token@example.upstash.io:6379');
+    expect(config.REDIS_SECURITY_URL).toBe('rediss://default:token@example.upstash.io:6379');
+  });
 });
