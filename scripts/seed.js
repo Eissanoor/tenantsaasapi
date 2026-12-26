@@ -4,6 +4,7 @@ import { connectDatabase, disconnectDatabase } from '../src/infrastructure/datab
 import { ensureIndexes } from '../src/infrastructure/database/indexes.js';
 import { BusinessType } from '../src/modules/tenants/businessType.model.js';
 import { Module } from '../src/modules/tenants/module.model.js';
+import { seedPlatformAdmin } from '../src/modules/tenants/platform.service.js';
 
 const MODULES = [
   { name: 'Sales', code: 'sales', permissions: ['sales.read', 'sales.create', 'sales.post', 'sales.return'] },
@@ -43,7 +44,29 @@ async function main() {
     });
   }
 
+  const email = process.env.PLATFORM_ADMIN_EMAIL;
+  const password = process.env.PLATFORM_ADMIN_PASSWORD;
+  const name = process.env.PLATFORM_ADMIN_NAME || 'Platform Admin';
+
+  if (!email || !password) {
+    throw new Error('PLATFORM_ADMIN_EMAIL and PLATFORM_ADMIN_PASSWORD are required');
+  }
+
+  if (password.length < 10) {
+    throw new Error('PLATFORM_ADMIN_PASSWORD must be at least 10 characters');
+  }
+
+  const adminResult = await seedPlatformAdmin({ email, password, name });
+
   logger.info('phase 2 catalogue seed completed');
+  logger.info(
+    {
+      created: adminResult.created,
+      userId: String(adminResult.user._id),
+      email: adminResult.user.emailNormalized,
+    },
+    adminResult.created ? 'platform admin created' : 'platform admin already exists',
+  );
   await disconnectDatabase(logger);
 }
 
