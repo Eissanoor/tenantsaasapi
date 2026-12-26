@@ -5,7 +5,8 @@
   "functions": {
     "server.js": {
       "maxDuration": 30,
-      "excludeFiles": "{.data,coverage,tests,docs,.github}/**"
+      "includeFiles": "src/**",
+      "excludeFiles": "{.data,coverage,tests,.github}/**"
     }
   }
 }
