@@ -103,3 +103,14 @@ The process refuses to start when required environment variables are missing or 
 ## Stop
 
 Press `Ctrl+C`. The server closes HTTP, Redis, and MongoDB connections before exit.
+
+## Deploy to Vercel
+
+`vercel.json` deploys this Express API as one Vercel Function. The root `server.js` file is the Vercel entrypoint: it connects MongoDB and Redis, then exports the app. Local `npm start` still uses `src/server.js`.
+
+1. Host MongoDB as a replica set (MongoDB Atlas) and host Redis. The three Redis URLs can point at separate instances, or at the same hosted Redis for a first deploy.
+2. In the Vercel project, set Root Directory to `backend` if the Git repo is the parent folder.
+3. Add the production environment variables from `.env.example`. Use strong secrets, set `NODE_ENV=production`, `COOKIE_SECURE=true`, and point `CORS_ORIGINS` and `PUBLIC_APP_URL` at the deployed frontend origin.
+4. Deploy with Git or `vercel deploy --prod`.
+
+Vercel does not run `npm run worker`. Keep that process on a long-running host when background jobs are required. After the first production deploy, run `npm run db:migrate`, `npm run db:seed`, and `npm run seed:platform-admin` against the hosted database.

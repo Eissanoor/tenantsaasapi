@@ -9,4 +9,6 @@ logs/
 .DS_Store
 openapi.generated.json
 .cache/
+.vercel
+
 README.md

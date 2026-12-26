@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "express",
+  "installCommand": "npm ci",
+  "functions": {
+    "server.js": {
+      "maxDuration": 30,
+      "excludeFiles": "{.data,coverage,tests,docs,.github}/**"
+    }
+  }
+}

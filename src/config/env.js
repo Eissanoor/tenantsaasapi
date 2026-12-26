@@ -115,6 +115,7 @@ export function loadEnv(source = process.env, { loadFile = true } = {}) {
 
   return Object.freeze({
     ...parsed.data,
+    TRUST_PROXY: parsed.data.TRUST_PROXY || process.env.VERCEL === '1',
     corsOrigins: [...new Set(corsOrigins)],
     isProduction: parsed.data.NODE_ENV === 'production',
     isTest: parsed.data.NODE_ENV === 'test',
