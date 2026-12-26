@@ -16,6 +16,13 @@ const successEnvelope = z
   .object({
     success: z.literal(true),
     data: z.unknown(),
+    meta: z
+      .object({
+        limit: z.number(),
+        hasNextPage: z.boolean(),
+        nextCursor: z.string().nullable(),
+      })
+      .optional(),
     requestId: requestIdSchema,
   })
   .openapi('SuccessResponse');
@@ -193,6 +200,7 @@ Access tokens expire (default 10 minutes). Call **POST /api/v1/auth/refresh** wi
 - \`x-tenant-id\` — every Tenant route
 - \`x-branch-id\` — optional branch scope
 - \`x-csrf-token\` — refresh and logout
+- \`Idempotency-Key\` — required on tenant onboarding, branch create, role create, and membership invite
 
 After repeated failed logins, send \`turnstileToken: "dev-pass"\` in local development.
 `.trim();
@@ -204,7 +212,7 @@ export function generateOpenApiDocument() {
     openapi: '3.1.0',
     info: {
       title: 'tenantSaaS Backend API',
-      version: '0.2.0',
+      version: '0.3.0',
       description: API_DESCRIPTION,
     },
     servers: [{ url: '/' }],
@@ -232,6 +240,11 @@ export function generateOpenApiDocument() {
         name: 'Tenant',
         description:
           'Business admin routes. Login as the tenant owner, paste the Bearer token, then send x-tenant-id from GET /api/v1/session/bootstrap.',
+      },
+      {
+        name: 'Reliability',
+        description:
+          'Audit history for platform and tenant writes. Command routes that create durable resources require Idempotency-Key.',
       },
     ],
   });

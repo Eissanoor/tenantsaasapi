@@ -111,6 +111,7 @@ describe('phase 2 identity and tenant isolation', () => {
     const onboardA = await request(runtime.app)
       .post('/api/v1/platform/tenants')
       .set('Authorization', `Bearer ${platformAuth.accessToken}`)
+      .set('Idempotency-Key', 'onboard-tenant-a')
       .send({
         name: 'Tenant A',
         code: 'tenant-a',
@@ -125,6 +126,7 @@ describe('phase 2 identity and tenant isolation', () => {
     const onboardB = await request(runtime.app)
       .post('/api/v1/platform/tenants')
       .set('Authorization', `Bearer ${platformAuth.accessToken}`)
+      .set('Idempotency-Key', 'onboard-tenant-b')
       .send({
         name: 'Tenant B',
         code: 'tenant-b',
@@ -176,6 +178,7 @@ describe('phase 2 identity and tenant isolation', () => {
       .post('/api/v1/branches')
       .set('Authorization', `Bearer ${ownerA.accessToken}`)
       .set('x-tenant-id', tenantA.tenant.id)
+      .set('Idempotency-Key', 'branch-a2-create')
       .send({ name: 'Branch A2', code: 'a2' });
     expect(extraBranch.status).toBe(201);
     branchA2 = extraBranch.body.data;
@@ -190,6 +193,7 @@ describe('phase 2 identity and tenant isolation', () => {
       .post('/api/v1/memberships')
       .set('Authorization', `Bearer ${ownerA.accessToken}`)
       .set('x-tenant-id', tenantA.tenant.id)
+      .set('Idempotency-Key', 'invite-cashier-a')
       .send({
         email: CASHIER_EMAIL,
         name: 'Cashier A',

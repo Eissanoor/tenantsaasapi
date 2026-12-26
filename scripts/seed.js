@@ -58,7 +58,7 @@ async function main() {
 
   const adminResult = await seedPlatformAdmin({ email, password, name });
 
-  logger.info('phase 2 catalogue seed completed');
+  logger.info('catalogue seed completed');
   logger.info(
     {
       created: adminResult.created,

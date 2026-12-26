@@ -15,4 +15,4 @@ Accepted for Phase 2.
 
 ## Consequences
 
-Phase 3 will add durable audit records. Phase 2 writes structured authentication logs with secrets redacted.
+Phase 3 added durable audit records. Phase 2 writes structured authentication logs with secrets redacted.

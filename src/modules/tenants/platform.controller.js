@@ -1,4 +1,6 @@
 import { sendSuccess } from '../../core/response/apiResponse.js';
+import { listAuditLogs } from '../reliability/audit.service.js';
+import { platformScope } from '../reliability/scope.js';
 import {
   createBusinessType,
   createModule,
@@ -6,48 +8,23 @@ import {
   listModules,
   listTenants,
   onboardTenant,
+  publicBusinessType,
+  publicModule,
+  publicTenant,
   suspendTenant,
 } from './platform.service.js';
 
-function publicBusinessType(doc) {
-  return {
-    id: String(doc._id),
-    name: doc.name,
-    code: doc.code,
-    description: doc.description || null,
-    defaultModuleIds: (doc.defaultModuleIds || []).map(String),
-    status: doc.status,
-  };
-}
-
-function publicModule(doc) {
-  return {
-    id: String(doc._id),
-    name: doc.name,
-    code: doc.code,
-    permissions: doc.permissions,
-    dependencyIds: (doc.dependencyIds || []).map(String),
-    status: doc.status,
-  };
-}
-
-function publicTenant(doc) {
-  return {
-    id: String(doc._id),
-    name: doc.name,
-    code: doc.code,
-    slug: doc.slug,
-    status: doc.status,
-    businessTypeId: String(doc.businessTypeId),
-    ownerId: String(doc.ownerId),
-  };
+function actorFrom(req) {
+  return { userId: req.auth.user._id };
 }
 
 export function createPlatformController({ config }) {
+  const secret = config.ACCESS_TOKEN_SECRET;
+
   return {
-    async listBusinessTypes(_req, res) {
-      const items = await listBusinessTypes();
-      sendSuccess(res, { data: items.map(publicBusinessType) });
+    async listBusinessTypes(req, res) {
+      const page = await listBusinessTypes({ query: req.query, secret });
+      sendSuccess(res, { data: page.items, meta: page.meta });
     },
 
     async createBusinessType(req, res) {
@@ -55,9 +32,9 @@ export function createPlatformController({ config }) {
       sendSuccess(res, { data: publicBusinessType(created), statusCode: 201 });
     },
 
-    async listModules(_req, res) {
-      const items = await listModules();
-      sendSuccess(res, { data: items.map(publicModule) });
+    async listModules(req, res) {
+      const page = await listModules({ query: req.query, secret });
+      sendSuccess(res, { data: page.items, meta: page.meta });
     },
 
     async createModule(req, res) {
@@ -65,19 +42,38 @@ export function createPlatformController({ config }) {
       sendSuccess(res, { data: publicModule(created), statusCode: 201 });
     },
 
-    async listTenants(_req, res) {
-      const items = await listTenants();
-      sendSuccess(res, { data: items.map(publicTenant) });
+    async listTenants(req, res) {
+      const page = await listTenants({ query: req.query, secret });
+      sendSuccess(res, { data: page.items, meta: page.meta });
     },
 
     async onboardTenant(req, res) {
-      const data = await onboardTenant({ config, body: req.body });
-      sendSuccess(res, { data, statusCode: 201 });
+      const result = await onboardTenant({
+        config,
+        body: req.body,
+        actor: actorFrom(req),
+        requestId: req.requestId,
+        idempotencyKey: req.idempotencyKey,
+      });
+      sendSuccess(res, { data: result.data, statusCode: result.statusCode });
     },
 
     async suspendTenant(req, res) {
-      const tenant = await suspendTenant(req.params.tenantId);
+      const tenant = await suspendTenant({
+        tenantId: req.params.tenantId,
+        actor: actorFrom(req),
+        requestId: req.requestId,
+      });
       sendSuccess(res, { data: publicTenant(tenant) });
+    },
+
+    async listAuditLogs(req, res) {
+      const page = await listAuditLogs({
+        scope: platformScope(),
+        query: req.query,
+        secret,
+      });
+      sendSuccess(res, { data: page.items, meta: page.meta });
     },
   };
 }

@@ -9,7 +9,7 @@ async function main() {
 
   await connectDatabase(config.MONGODB_URI, logger);
   await ensureIndexes();
-  logger.info('phase 2 indexes ensured');
+  logger.info('phase 3 indexes ensured');
   await disconnectDatabase(logger);
 }
 

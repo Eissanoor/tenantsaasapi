@@ -73,6 +73,15 @@ export function createApp({ config, logger, redisClients }) {
         callback(null, false);
       },
       credentials: true,
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'x-tenant-id',
+        'x-branch-id',
+        'x-csrf-token',
+        'x-request-id',
+        'Idempotency-Key',
+      ],
     }),
   );
   app.use(compression());

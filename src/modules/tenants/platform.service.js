@@ -1,4 +1,3 @@
-import mongoose from 'mongoose';
 import {
   CASHIER_PERMISSIONS,
   OWNER_PERMISSIONS,
@@ -6,6 +5,8 @@ import {
 } from '../../constants/permissions.js';
 import { MEMBERSHIP_STATUS, TENANT_STATUS, USER_STATUS } from '../../constants/auth.js';
 import { conflictError, notFoundError } from '../../core/errors/AppError.js';
+import { listModelPage } from '../../core/query/listPage.js';
+import { withTransaction } from '../../core/transaction/transactionManager.js';
 import { hashPassword, normalizeEmail } from '../../utils/crypto.js';
 import { User } from '../auth/user.model.js';
 import { PlatformAdmin } from '../auth/platformAdmin.model.js';
@@ -18,9 +19,48 @@ import { TenantSettings } from './tenantSettings.model.js';
 import { TenantModule } from './tenantModule.model.js';
 import { Role } from '../access/role.model.js';
 import { TenantMembership } from '../access/tenantMembership.model.js';
+import { runIdempotentCommand } from '../reliability/command.service.js';
+import { writeAudit } from '../reliability/audit.service.js';
+import { allocateSequence } from '../reliability/counter.service.js';
+import { enqueueOutboxEvent } from '../reliability/outbox.service.js';
+import { platformScope, tenantScope } from '../reliability/scope.js';
 
 function exposeInvitation(config, token) {
   return config.isProduction ? undefined : token;
+}
+
+function publicBusinessType(doc) {
+  return {
+    id: String(doc._id),
+    name: doc.name,
+    code: doc.code,
+    description: doc.description || null,
+    defaultModuleIds: (doc.defaultModuleIds || []).map(String),
+    status: doc.status,
+  };
+}
+
+function publicModule(doc) {
+  return {
+    id: String(doc._id),
+    name: doc.name,
+    code: doc.code,
+    permissions: doc.permissions,
+    dependencyIds: (doc.dependencyIds || []).map(String),
+    status: doc.status,
+  };
+}
+
+function publicTenant(doc) {
+  return {
+    id: String(doc._id),
+    name: doc.name,
+    code: doc.code,
+    slug: doc.slug,
+    status: doc.status,
+    businessTypeId: String(doc.businessTypeId),
+    ownerId: String(doc.ownerId),
+  };
 }
 
 export async function createBusinessType(body) {
@@ -37,8 +77,17 @@ export async function createBusinessType(body) {
   });
 }
 
-export async function listBusinessTypes() {
-  return BusinessType.find({}).sort({ name: 1 }).lean();
+export async function listBusinessTypes({ query, secret }) {
+  return listModelPage({
+    model: BusinessType,
+    baseFilter: {},
+    query,
+    secret,
+    scopeKey: 'platform:business-types',
+    allowedSorts: ['name', 'createdAt'],
+    allowedFilters: ['status'],
+    mapItem: publicBusinessType,
+  });
 }
 
 export async function createModule(body) {
@@ -55,15 +104,33 @@ export async function createModule(body) {
   });
 }
 
-export async function listModules() {
-  return Module.find({}).sort({ name: 1 }).lean();
+export async function listModules({ query, secret }) {
+  return listModelPage({
+    model: Module,
+    baseFilter: {},
+    query,
+    secret,
+    scopeKey: 'platform:modules',
+    allowedSorts: ['name', 'createdAt'],
+    allowedFilters: ['status'],
+    mapItem: publicModule,
+  });
 }
 
-export async function listTenants() {
-  return Tenant.find({}).sort({ createdAt: -1 }).lean();
+export async function listTenants({ query, secret }) {
+  return listModelPage({
+    model: Tenant,
+    baseFilter: {},
+    query,
+    secret,
+    scopeKey: 'platform:tenants',
+    allowedSorts: ['-createdAt', 'name', 'createdAt'],
+    allowedFilters: ['status'],
+    mapItem: publicTenant,
+  });
 }
 
-export async function onboardTenant({ config, body }) {
+export async function onboardTenant({ config, body, actor, requestId, idempotencyKey }) {
   const businessType = await BusinessType.findById(body.businessTypeId);
   if (!businessType || businessType.status !== 'active') {
     throw notFoundError('Business type not found');
@@ -71,21 +138,23 @@ export async function onboardTenant({ config, body }) {
 
   const code = body.code.toLowerCase();
   const slug = body.slug.toLowerCase();
-  if (await Tenant.findOne({ $or: [{ code }, { slug }] })) {
-    throw conflictError('Tenant code or slug already exists');
-  }
-
   const moduleIds = body.moduleIds?.length ? body.moduleIds : businessType.defaultModuleIds;
   const modules = await Module.find({ _id: { $in: moduleIds }, status: 'active' });
   if (modules.length !== moduleIds.length) {
     throw notFoundError('One or more modules were not found');
   }
 
-  const session = await mongoose.startSession();
-  let result;
+  return runIdempotentCommand({
+    scope: platformScope(),
+    operation: 'platform.tenants.onboard',
+    key: idempotencyKey,
+    body,
+    statusCode: 201,
+    async work(session) {
+      if (await Tenant.findOne({ $or: [{ code }, { slug }] }).session(session)) {
+        throw conflictError('Tenant code or slug already exists');
+      }
 
-  try {
-    await session.withTransaction(async () => {
       const email = normalizeEmail(body.owner.email);
       let owner = await User.findOne({ emailNormalized: email }).session(session);
       if (!owner) {
@@ -188,46 +257,93 @@ export async function onboardTenant({ config, body }) {
         { session },
       );
 
-      result = {
-        tenant,
-        branch,
-        owner,
+      await allocateSequence({
+        tenantId: tenant._id,
+        scope: 'tenant.onboard',
+        session,
+      });
+
+      const response = {
+        tenant: {
+          id: String(tenant._id),
+          name: tenant.name,
+          code: tenant.code,
+          slug: tenant.slug,
+          status: tenant.status,
+        },
+        branch: {
+          id: String(branch._id),
+          name: branch.name,
+          code: branch.code,
+        },
+        owner: {
+          id: String(owner._id),
+          email: owner.emailNormalized,
+        },
         invitationToken: exposeInvitation(config, invitation.rawToken),
       };
-    });
-  } finally {
-    await session.endSession();
-  }
 
-  return {
-    tenant: {
-      id: String(result.tenant._id),
-      name: result.tenant.name,
-      code: result.tenant.code,
-      slug: result.tenant.slug,
-      status: result.tenant.status,
+      await writeAudit({
+        scope: platformScope(),
+        actorId: actor?.userId,
+        actorType: 'platformAdmin',
+        action: 'platform.tenants.onboard',
+        resourceType: 'Tenant',
+        resourceId: tenant._id,
+        requestId,
+        after: response,
+        session,
+      });
+
+      await enqueueOutboxEvent({
+        scope: tenantScope(tenant._id),
+        eventType: 'tenant.onboarded',
+        aggregateType: 'Tenant',
+        aggregateId: tenant._id,
+        payload: { tenantId: String(tenant._id), branchId: String(branch._id) },
+        session,
+      });
+
+      return response;
     },
-    branch: {
-      id: String(result.branch._id),
-      name: result.branch.name,
-      code: result.branch.code,
-    },
-    owner: {
-      id: String(result.owner._id),
-      email: result.owner.emailNormalized,
-    },
-    invitationToken: result.invitationToken,
-  };
+  });
 }
 
-export async function suspendTenant(tenantId) {
-  const tenant = await Tenant.findById(tenantId);
-  if (!tenant) {
-    throw notFoundError('Resource not found');
-  }
-  tenant.status = TENANT_STATUS.SUSPENDED;
-  await tenant.save();
-  return tenant;
+export async function suspendTenant({ tenantId, actor, requestId }) {
+  return withTransaction(async (session) => {
+    const tenant = await Tenant.findById(tenantId).session(session);
+    if (!tenant) {
+      throw notFoundError('Resource not found');
+    }
+
+    const before = { status: tenant.status };
+    tenant.status = TENANT_STATUS.SUSPENDED;
+    await tenant.save({ session });
+
+    await writeAudit({
+      scope: platformScope(),
+      actorId: actor?.userId,
+      actorType: 'platformAdmin',
+      action: 'platform.tenants.suspend',
+      resourceType: 'Tenant',
+      resourceId: tenant._id,
+      requestId,
+      before,
+      after: { status: tenant.status },
+      session,
+    });
+
+    await enqueueOutboxEvent({
+      scope: tenantScope(tenant._id),
+      eventType: 'tenant.suspended',
+      aggregateType: 'Tenant',
+      aggregateId: tenant._id,
+      payload: { tenantId: String(tenant._id) },
+      session,
+    });
+
+    return tenant;
+  });
 }
 
 export async function seedPlatformAdmin({ email, password, name }) {
@@ -257,3 +373,5 @@ export async function seedPlatformAdmin({ email, password, name }) {
 
   return { user, platformAdmin, created: true };
 }
+
+export { publicBusinessType, publicModule, publicTenant };

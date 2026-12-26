@@ -3,6 +3,9 @@ import { loadEnv } from '../config/env.js';
 import { createLogger } from '../config/logger.js';
 import { connectDatabase, disconnectDatabase } from '../infrastructure/database/connection.js';
 import { connectRedis, disconnectRedis } from '../infrastructure/redis/clients.js';
+import { processOutboxBatch } from '../modules/reliability/outbox.service.js';
+
+const POLL_MS = 1000;
 
 export async function startWorker({ envSource } = {}) {
   const config = loadEnv(envSource);
@@ -11,9 +14,29 @@ export async function startWorker({ envSource } = {}) {
   await connectDatabase(config.MONGODB_URI, logger);
   const redisClients = await connectRedis(config, logger);
 
-  logger.info('worker foundation started; job processors are added in later phases');
+  let running = true;
+  logger.info('outbox worker started');
+
+  const loop = (async () => {
+    while (running) {
+      try {
+        const result = await processOutboxBatch({ limit: 10 });
+        if (result.claimed) {
+          logger.info({ claimed: result.claimed }, 'processed outbox batch');
+        }
+      } catch (error) {
+        logger.error({ err: { message: error.message } }, 'outbox batch failed');
+      }
+
+      await new Promise((resolve) => {
+        setTimeout(resolve, POLL_MS);
+      });
+    }
+  })();
 
   async function stop() {
+    running = false;
+    await loop;
     await disconnectRedis(redisClients, logger);
     await disconnectDatabase(logger);
   }

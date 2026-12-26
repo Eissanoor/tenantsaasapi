@@ -1,4 +1,6 @@
 import { sendSuccess } from '../../core/response/apiResponse.js';
+import { listAuditLogs } from '../reliability/audit.service.js';
+import { tenantScope } from '../reliability/scope.js';
 import {
   createBranch,
   createRole,
@@ -15,9 +17,12 @@ import {
 } from './tenant.service.js';
 
 export function createTenantController({ config }) {
+  const secret = config.ACCESS_TOKEN_SECRET;
+
   return {
     async listBranches(req, res) {
-      sendSuccess(res, { data: await listBranches(req.tenantContext) });
+      const page = await listBranches(req.tenantContext, req.query, secret);
+      sendSuccess(res, { data: page.items, meta: page.meta });
     },
 
     async getBranch(req, res) {
@@ -25,39 +30,76 @@ export function createTenantController({ config }) {
     },
 
     async createBranch(req, res) {
-      sendSuccess(res, { data: await createBranch(req.tenantContext, req.body), statusCode: 201 });
+      const result = await createBranch({
+        tenantContext: req.tenantContext,
+        body: req.body,
+        requestId: req.requestId,
+        idempotencyKey: req.idempotencyKey,
+      });
+      sendSuccess(res, { data: result.data, statusCode: result.statusCode });
     },
 
     async updateBranch(req, res) {
-      sendSuccess(res, { data: await updateBranch(req.tenantContext, req.params.id, req.body) });
+      sendSuccess(res, {
+        data: await updateBranch({
+          tenantContext: req.tenantContext,
+          branchId: req.params.id,
+          body: req.body,
+          requestId: req.requestId,
+        }),
+      });
     },
 
     async listRoles(req, res) {
-      sendSuccess(res, { data: await listRoles(req.tenantContext) });
+      const page = await listRoles(req.tenantContext, req.query, secret);
+      sendSuccess(res, { data: page.items, meta: page.meta });
     },
 
     async createRole(req, res) {
-      sendSuccess(res, { data: await createRole(req.tenantContext, req.body), statusCode: 201 });
+      const result = await createRole({
+        tenantContext: req.tenantContext,
+        body: req.body,
+        requestId: req.requestId,
+        idempotencyKey: req.idempotencyKey,
+      });
+      sendSuccess(res, { data: result.data, statusCode: result.statusCode });
     },
 
     async updateRole(req, res) {
-      sendSuccess(res, { data: await updateRole(req.tenantContext, req.params.id, req.body) });
+      sendSuccess(res, {
+        data: await updateRole({
+          tenantContext: req.tenantContext,
+          roleId: req.params.id,
+          body: req.body,
+          requestId: req.requestId,
+        }),
+      });
     },
 
     async listMemberships(req, res) {
-      sendSuccess(res, { data: await listMemberships(req.tenantContext) });
+      const page = await listMemberships(req.tenantContext, req.query, secret);
+      sendSuccess(res, { data: page.items, meta: page.meta });
     },
 
     async inviteMembership(req, res) {
-      sendSuccess(res, {
-        data: await inviteMembership({ config, tenantContext: req.tenantContext, body: req.body }),
-        statusCode: 201,
+      const result = await inviteMembership({
+        config,
+        tenantContext: req.tenantContext,
+        body: req.body,
+        requestId: req.requestId,
+        idempotencyKey: req.idempotencyKey,
       });
+      sendSuccess(res, { data: result.data, statusCode: result.statusCode });
     },
 
     async updateMembership(req, res) {
       sendSuccess(res, {
-        data: await updateMembership(req.tenantContext, req.params.id, req.body),
+        data: await updateMembership({
+          tenantContext: req.tenantContext,
+          membershipId: req.params.id,
+          body: req.body,
+          requestId: req.requestId,
+        }),
       });
     },
 
@@ -66,7 +108,22 @@ export function createTenantController({ config }) {
     },
 
     async updateSettings(req, res) {
-      sendSuccess(res, { data: await updateSettings(req.tenantContext, req.body) });
+      sendSuccess(res, {
+        data: await updateSettings({
+          tenantContext: req.tenantContext,
+          body: req.body,
+          requestId: req.requestId,
+        }),
+      });
+    },
+
+    async listAuditLogs(req, res) {
+      const page = await listAuditLogs({
+        scope: tenantScope(req.tenantContext.tenant._id),
+        query: req.query,
+        secret,
+      });
+      sendSuccess(res, { data: page.items, meta: page.meta });
     },
   };
 }

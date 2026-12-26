@@ -9,6 +9,11 @@ import { Role } from '../../modules/access/role.model.js';
 import { TenantMembership } from '../../modules/access/tenantMembership.model.js';
 import { TenantModule } from '../../modules/tenants/tenantModule.model.js';
 import { TenantSettings } from '../../modules/tenants/tenantSettings.model.js';
+import { IdempotencyRecord } from '../../modules/reliability/idempotency.model.js';
+import { Counter } from '../../modules/reliability/counter.model.js';
+import { AuditLog } from '../../modules/reliability/auditLog.model.js';
+import { OutboxEvent } from '../../modules/reliability/outboxEvent.model.js';
+import { ProcessedEvent } from '../../modules/reliability/processedEvent.model.js';
 
 const MODELS = [
   User,
@@ -22,6 +27,11 @@ const MODELS = [
   TenantMembership,
   TenantModule,
   TenantSettings,
+  IdempotencyRecord,
+  Counter,
+  AuditLog,
+  OutboxEvent,
+  ProcessedEvent,
 ];
 
 export async function ensureIndexes() {

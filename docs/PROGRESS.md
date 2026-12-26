@@ -2,7 +2,7 @@
 
 - [x] Phase 01 — foundation
 - [x] Phase 02 — identity and tenant management
-- [ ] Phase 03 — reliability
+- [x] Phase 03 — reliability
 - [ ] Phase 04 — Redis cache management
 - [ ] Phase 05 — product and master data
 - [ ] Phase 06 — inventory and warehouse
@@ -83,4 +83,37 @@
   - Real subscriptions are not implemented. Development/test entitlements allow a module only when `TenantModule.enabled` is true. Production entitlement checks fail closed until Phase 12.
   - Invitation and reset tokens are returned only outside production, because email delivery is not in this phase.
   - Docker is still unavailable on this workstation.
-- Review/approval: waiting for Phase 2 gate review. Phase 3 has not started.
+- Review/approval: Phase 2 was implemented and later Phase 3 was requested.
+
+## Phase 03 — reliability
+
+- Status: implemented, waiting for gate review
+- Models: IdempotencyRecord, Counter, AuditLog, OutboxEvent, ProcessedEvent
+- Changed files: reliability models and engines, scoped repository, pagination, transaction manager, idempotency middleware, Phase 2 write/list migration, outbox worker, OpenAPI/Scalar docs, reliability tests
+- OpenAPI paths: existing Phase 2 routes plus `GET /api/v1/audit-logs` and `GET /api/v1/platform/audit-logs`. Create commands require `Idempotency-Key`.
+- Permissions: tenant audit list uses `settings.update`. Platform audit list uses `platform.tenants.read`.
+- Commands run:
+  - `npm run lint` — passed
+  - `npm run test` — 5 files, 16 tests passed
+  - `npm run test:integration` — 6 files, 21 tests passed
+  - `npm run docs:generate` — wrote Phase 3 OpenAPI contract `0.3.0`
+  - `npm run db:migrate` — Phase 3 indexes ensured
+  - `npm run db:seed` — catalogue seed remained idempotent; platform admin already existed
+- Isolation/security verification:
+  - Tenant repository find/count/update/aggregation/populate/bulk writes require tenant scope
+  - Duplicate onboarding with the same key returns the original tenant
+  - The same key with a changed payload returns 409
+  - Failed transactions roll back branch and audit writes
+  - Audit logs reject ordinary updates and have no edit API
+  - Failed outbox dispatch stays retryable; expired leases can be reclaimed; replay does not duplicate `ProcessedEvent`
+- Runtime evidence:
+  - `GET /health/ready` returned 200
+  - Live `/openapi.json` reported version `0.3.0` and the new audit routes
+  - Scalar `/docs` returned 200
+  - Watch server restarted cleanly after the Phase 3 changes
+- Known issues:
+  - Create commands now require `Idempotency-Key`. Scalar users must send that header.
+  - `npm run worker` must be running for outbox events to publish. Cache invalidation from those events is Phase 4.
+  - Stock and journals are still out of scope.
+  - Docker is still unavailable on this workstation.
+- Review/approval: waiting for Phase 3 gate review. Phase 4 has not started.

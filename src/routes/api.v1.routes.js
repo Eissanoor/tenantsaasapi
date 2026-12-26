@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { sendSuccess } from '../core/response/apiResponse.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
+import { requireIdempotencyKey } from '../middleware/idempotency.js';
 import {
   authenticate,
   requireCsrf,
@@ -128,6 +129,7 @@ export function createApiV1Router({ config, redisClients, logger }) {
     '/platform/tenants',
     requireAuth,
     requirePlatformAdmin('platform.tenants.create'),
+    requireIdempotencyKey,
     validate({ body: tenantOnboardSchema }),
     asyncHandler(platform.onboardTenant),
   );
@@ -137,6 +139,12 @@ export function createApiV1Router({ config, redisClients, logger }) {
     requirePlatformAdmin('platform.tenants.suspend'),
     validate({ params: tenantIdParamSchema }),
     asyncHandler(platform.suspendTenant),
+  );
+  router.get(
+    '/platform/audit-logs',
+    requireAuth,
+    requirePlatformAdmin('platform.tenants.read'),
+    asyncHandler(platform.listAuditLogs),
   );
 
   const tenantScope = [requireAuth, requireTenantContext()];
@@ -152,6 +160,7 @@ export function createApiV1Router({ config, redisClients, logger }) {
     '/branches',
     ...tenantScope,
     requirePermission('branches.manage'),
+    requireIdempotencyKey,
     validate({ body: branchCreateSchema }),
     asyncHandler(tenant.createBranch),
   );
@@ -168,6 +177,7 @@ export function createApiV1Router({ config, redisClients, logger }) {
     '/roles',
     ...tenantScope,
     requirePermission('roles.manage'),
+    requireIdempotencyKey,
     validate({ body: roleCreateSchema }),
     asyncHandler(tenant.createRole),
   );
@@ -189,6 +199,7 @@ export function createApiV1Router({ config, redisClients, logger }) {
     '/memberships',
     ...tenantScope,
     requirePermission('users.invite'),
+    requireIdempotencyKey,
     validate({ body: membershipInviteSchema }),
     asyncHandler(tenant.inviteMembership),
   );
@@ -198,6 +209,13 @@ export function createApiV1Router({ config, redisClients, logger }) {
     requirePermission('memberships.manage'),
     validate({ params: idParamSchema, body: membershipUpdateSchema }),
     asyncHandler(tenant.updateMembership),
+  );
+
+  router.get(
+    '/audit-logs',
+    ...tenantScope,
+    requirePermission('settings.update'),
+    asyncHandler(tenant.listAuditLogs),
   );
 
   router.get('/settings', ...tenantScope, asyncHandler(tenant.getSettings));

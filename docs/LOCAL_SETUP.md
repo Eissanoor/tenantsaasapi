@@ -1,6 +1,6 @@
 # Local backend setup
 
-This backend is a JavaScript ES-module Express API. Phase 1 starts the process, validates configuration, and exposes health and documentation routes. Phase 2 adds identity, tenant onboarding, and scoped session bootstrap.
+This backend is a JavaScript ES-module Express API. Phase 1 starts the process, validates configuration, and exposes health and documentation routes. Phase 2 adds identity, tenant onboarding, and scoped session bootstrap. Phase 3 adds idempotent commands, audit logs, counters, and a transactional outbox worker.
 
 ## Requirements
 
@@ -29,6 +29,7 @@ npm run db:migrate
 npm run db:seed
 npm run seed:platform-admin
 npm run dev
+npm run worker
 ```
 
 Then open:
@@ -42,6 +43,8 @@ Then open:
 `npm run db:setup` initiates a single-node replica set named `rs0`. That is for local development only, not high availability.
 
 `npm run seed:platform-admin` reads `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` from the environment. There is no public signup and no default production password. Local development login returns `accessToken` from that email and password. Test and production platform login still require MFA.
+
+Create commands such as `POST /api/v1/platform/tenants` require an `Idempotency-Key` header. Repeating the same key and body returns the original result. `npm run worker` publishes outbox events after the API process is running.
 
 Local Turnstile uses the `local-dev` secret. After repeated failed logins, send `turnstileToken: "dev-pass"`.
 
@@ -76,6 +79,7 @@ npm run db:migrate
 npm run db:seed
 npm run seed:platform-admin
 npm run dev
+npm run worker
 ```
 
 `deps:local` uses the installed `mongod` binary and disposable Redis-compatible processes. Docker Compose remains the documented default.
@@ -92,6 +96,7 @@ npm run docs:generate
 npm run db:migrate
 npm run db:seed
 npm run seed:platform-admin
+npm run worker
 ```
 
 Integration tests start a disposable MongoDB replica set and Redis processes. They do not bind the production port.

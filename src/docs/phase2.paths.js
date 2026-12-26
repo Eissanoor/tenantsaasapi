@@ -120,6 +120,49 @@ const csrfHeader = {
   description: 'Must match the `csrf_token` cookie and `data.csrfToken` from the completed login.',
 };
 
+const idempotencyHeader = {
+  name: 'Idempotency-Key',
+  in: 'header',
+  required: true,
+  schema: { type: 'string', example: 'onboard-city-battery-01' },
+  description:
+    'Required on create commands. The same key and request body replay the original result. The same key with a different body returns 409.',
+};
+
+const listQuery = [
+  {
+    name: 'limit',
+    in: 'query',
+    required: false,
+    schema: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
+  },
+  {
+    name: 'sort',
+    in: 'query',
+    required: false,
+    schema: { type: 'string' },
+    description: 'Allowlisted sort field. Prefix with - for descending.',
+  },
+  {
+    name: 'cursor',
+    in: 'query',
+    required: false,
+    schema: { type: 'string' },
+  },
+  {
+    name: 'search',
+    in: 'query',
+    required: false,
+    schema: { type: 'string' },
+  },
+  {
+    name: 'status',
+    in: 'query',
+    required: false,
+    schema: { type: 'string' },
+  },
+];
+
 function pathParams(path) {
   const names = [...path.matchAll(/\{([^}]+)\}/g)].map((match) => match[1]);
   if (!names.length) {
@@ -304,6 +347,7 @@ Call this after pasting a Bearer token.
     summary: 'List business types',
     description: 'Superadmin only. Login and paste the Bearer token. Copy a business type `id` for tenant onboarding.',
     auth: true,
+    list: true,
   },
   {
     method: 'post',
@@ -321,6 +365,7 @@ Call this after pasting a Bearer token.
     summary: 'List catalogue modules',
     description: 'Superadmin only. Use module ids when creating a business type or onboarding a tenant.',
     auth: true,
+    list: true,
   },
   {
     method: 'post',
@@ -336,8 +381,9 @@ Call this after pasting a Bearer token.
     path: '/api/v1/platform/tenants',
     tag: 'Platform',
     summary: 'List tenants',
-    description: 'Superadmin only. Use this after login to confirm the Bearer token works.',
+    description: 'Superadmin only. Use this after login to confirm the Bearer token works. Results are paginated in `meta`.',
     auth: true,
+    list: true,
   },
   {
     method: 'post',
@@ -348,12 +394,14 @@ Call this after pasting a Bearer token.
 Superadmin only.
 
 1. Paste the superadmin Bearer token.
-2. Send the business name, code, slug, \`businessTypeId\`, and owner name/email.
+2. Send header \`Idempotency-Key\` plus the business name, code, slug, \`businessTypeId\`, and owner name/email.
 3. In development, copy \`invitationToken\` from the response.
 4. The owner accepts that token at POST /api/v1/auth/invitations/accept, then logs in as business admin.
+5. Repeating the same key and body returns the original tenant instead of creating another one.
     `.trim(),
     auth: true,
     created: true,
+    idempotency: true,
     successExample: {
       success: true,
       data: {
@@ -388,12 +436,22 @@ Superadmin only.
   },
   {
     method: 'get',
+    path: '/api/v1/platform/audit-logs',
+    tag: 'Reliability',
+    summary: 'List platform audit logs',
+    description: 'Superadmin only. Audit records are append-only and cannot be edited through ordinary APIs.',
+    auth: true,
+    list: true,
+  },
+  {
+    method: 'get',
     path: '/api/v1/branches',
     tag: 'Tenant',
     summary: 'List authorized branches',
-    description: 'Business admin. Send Bearer token and `x-tenant-id` from bootstrap.',
+    description: 'Business admin. Send Bearer token and `x-tenant-id` from bootstrap. Results stay in `data` as an array; pagination is in `meta`.',
     auth: true,
     tenant: true,
+    list: true,
   },
   {
     method: 'get',
@@ -409,10 +467,11 @@ Superadmin only.
     path: '/api/v1/branches',
     tag: 'Tenant',
     summary: 'Create a branch',
-    description: 'Business admin with `branches.manage`. Send Bearer token and `x-tenant-id`.',
+    description: 'Business admin with `branches.manage`. Send Bearer token, `x-tenant-id`, and `Idempotency-Key`.',
     auth: true,
     tenant: true,
     created: true,
+    idempotency: true,
   },
   {
     method: 'patch',
@@ -431,16 +490,18 @@ Superadmin only.
     description: 'Business admin with `roles.manage`. Send Bearer token and `x-tenant-id`.',
     auth: true,
     tenant: true,
+    list: true,
   },
   {
     method: 'post',
     path: '/api/v1/roles',
     tag: 'Tenant',
     summary: 'Create a tenant role',
-    description: 'Business admin with `roles.manage`. Send Bearer token and `x-tenant-id`.',
+    description: 'Business admin with `roles.manage`. Send Bearer token, `x-tenant-id`, and `Idempotency-Key`.',
     auth: true,
     tenant: true,
     created: true,
+    idempotency: true,
   },
   {
     method: 'patch',
@@ -459,6 +520,7 @@ Superadmin only.
     description: 'Business admin with `memberships.manage`. Send Bearer token and `x-tenant-id`.',
     auth: true,
     tenant: true,
+    list: true,
   },
   {
     method: 'post',
@@ -466,10 +528,11 @@ Superadmin only.
     tag: 'Tenant',
     summary: 'Invite a tenant member',
     description:
-      'Business admin with `users.invite`. Send Bearer token and `x-tenant-id`. In development the response may include an invitation token for the new member.',
+      'Business admin with `users.invite`. Send Bearer token, `x-tenant-id`, and `Idempotency-Key`. In development the response may include an invitation token for the new member.',
     auth: true,
     tenant: true,
     created: true,
+    idempotency: true,
   },
   {
     method: 'patch',
@@ -479,6 +542,17 @@ Superadmin only.
     description: 'Business admin with `memberships.manage`. Send Bearer token and `x-tenant-id`.',
     auth: true,
     tenant: true,
+  },
+  {
+    method: 'get',
+    path: '/api/v1/audit-logs',
+    tag: 'Reliability',
+    summary: 'List tenant audit logs',
+    description:
+      'Business admin with `settings.update`. Send Bearer token and `x-tenant-id`. Audit records cannot be updated or deleted.',
+    auth: true,
+    tenant: true,
+    list: true,
   },
   {
     method: 'get',
@@ -533,6 +607,8 @@ export function registerPhase2Paths(registry, { successEnvelope, errorEnvelope }
           ]
         : []),
       ...(route.csrf ? [csrfHeader] : []),
+      ...(route.idempotency ? [idempotencyHeader] : []),
+      ...(route.list ? listQuery : []),
     ];
 
     const successStatus = route.created ? 201 : 200;
