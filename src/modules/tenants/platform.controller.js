@@ -4,6 +4,7 @@ import { platformScope } from '../reliability/scope.js';
 import {
   createBusinessType,
   createModule,
+  createPlatformAdmin,
   listBusinessTypes,
   listModules,
   listTenants,
@@ -65,6 +66,15 @@ export function createPlatformController({ config }) {
         requestId: req.requestId,
       });
       sendSuccess(res, { data: publicTenant(tenant) });
+    },
+
+    async createPlatformAdmin(req, res) {
+      const created = await createPlatformAdmin({
+        body: req.body,
+        actor: actorFrom(req),
+        requestId: req.requestId,
+      });
+      sendSuccess(res, { data: created, statusCode: 201 });
     },
 
     async listAuditLogs(req, res) {

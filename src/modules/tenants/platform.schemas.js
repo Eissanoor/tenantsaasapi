@@ -43,3 +43,9 @@ export const tenantOnboardSchema = z.object({
 export const tenantIdParamSchema = z.object({
   tenantId: objectId,
 });
+
+export const platformAdminCreateSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  email: z.string().trim().email(),
+  password: z.string().min(10).max(128),
+});

@@ -163,6 +163,12 @@ The superadmin manages the whole platform: catalogue modules, business types, an
 4. Copy \`data.accessToken\`. In Scalar, open **Authentication**, choose **Bearer**, and paste the token.
 5. Call **GET /api/v1/platform/tenants**. Superadmin routes need the Bearer token only.
 
+### Create another superadmin
+
+1. Complete superadmin login and paste the Bearer token.
+2. Call **POST /api/v1/platform/admins** with the new name, email, and a password of at least 10 characters.
+3. The new superadmin logs in with **POST /api/v1/auth/login** using that email and password.
+
 ## Business admin login (tenant owner)
 
 The business admin manages one business: branches, roles, staff, and settings. Tenant routes need \`Authorization: Bearer <accessToken>\` and header \`x-tenant-id\`.

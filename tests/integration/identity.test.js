@@ -350,6 +350,26 @@ describe('phase 2 identity and tenant isolation', () => {
     expect(suspendedAccess.status).toBe(404);
   });
 
+  it('lets a superadmin create another superadmin who can log in', async () => {
+    const created = await request(runtime.app)
+      .post('/api/v1/platform/admins')
+      .set('Authorization', `Bearer ${platformAuth.accessToken}`)
+      .send({
+        name: 'Second Admin',
+        email: 'second-admin@tenantsaas.test',
+        password: 'SecondAdminPass123!',
+      });
+    expect(created.status).toBe(201);
+    expect(created.body.data.email).toBe('second-admin@tenantsaas.test');
+
+    const login = await request(runtime.app).post('/api/v1/auth/login').send({
+      email: 'second-admin@tenantsaas.test',
+      password: 'SecondAdminPass123!',
+    });
+    expect(login.status).toBe(200);
+    expect(login.body.data.mfaSetupRequired).toBe(true);
+  });
+
   it('does not give a tenant owner platform authority', async () => {
     const login = await request(runtime.app).post('/api/v1/auth/login').send({
       email: OWNER_A_EMAIL,

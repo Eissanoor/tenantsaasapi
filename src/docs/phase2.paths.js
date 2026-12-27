@@ -25,6 +25,11 @@ const bodies = {
     tenantId: objectId,
     branchId: objectId.optional(),
   }),
+  '/api/v1/platform/admins': z.object({
+    name: z.string().optional(),
+    email: z.string().email(),
+    password: z.string(),
+  }),
   '/api/v1/platform/business-types': z.object({
     name: z.string(),
     code: z.string(),
@@ -92,6 +97,11 @@ const bodyExamples = {
     email: 'admin@tenantsaas.local',
     otp: '482193',
     password: 'NewOwnerPass123!',
+  },
+  '/api/v1/platform/admins': {
+    name: 'Second Superadmin',
+    email: 'second-admin@example.com',
+    password: 'at-least-10-characters',
   },
   '/api/v1/platform/tenants': {
     name: 'City Battery Shop',
@@ -382,6 +392,32 @@ Call this after pasting a Bearer token.
     description:
       'Business admin route. Send the Bearer token and a body with `tenantId` (and optional `branchId`) from bootstrap. Returns the same shape as GET /api/v1/session/bootstrap for the selected workspace.',
     auth: true,
+  },
+  {
+    method: 'post',
+    path: '/api/v1/platform/admins',
+    tag: 'Platform',
+    summary: 'Create another superadmin',
+    description: `
+Superadmin only.
+
+1. Login as an existing superadmin and paste the Bearer token.
+2. Send the new admin name, email, and a password of at least 10 characters.
+3. The new superadmin can then login with POST /api/v1/auth/login using that email and password.
+    `.trim(),
+    auth: true,
+    created: true,
+    successExample: {
+      success: true,
+      data: {
+        id: '64b0f0f0f0f0f0f0f0f0f0f3',
+        userId: '64b0f0f0f0f0f0f0f0f0f0f4',
+        name: 'Second Superadmin',
+        email: 'second-admin@example.com',
+        status: 'active',
+      },
+      requestId: 'req-example',
+    },
   },
   {
     method: 'get',

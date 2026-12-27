@@ -26,6 +26,7 @@ import {
 import {
   businessTypeCreateSchema,
   moduleCreateSchema,
+  platformAdminCreateSchema,
   tenantIdParamSchema,
   tenantOnboardSchema,
 } from '../modules/tenants/platform.schemas.js';
@@ -91,6 +92,14 @@ export function createApiV1Router({ config, redisClients, logger }) {
     requireAuth,
     validate({ body: workspaceSchema }),
     asyncHandler(auth.switchWorkspace),
+  );
+
+  router.post(
+    '/platform/admins',
+    requireAuth,
+    requirePlatformAdmin(),
+    validate({ body: platformAdminCreateSchema }),
+    asyncHandler(platform.createPlatformAdmin),
   );
 
   router.get(

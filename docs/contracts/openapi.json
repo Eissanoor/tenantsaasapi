@@ -3,7 +3,7 @@
   "info": {
     "title": "tenantSaaS Backend API",
     "version": "0.3.0",
-    "description": "Open this page at `/docs` to try every route.\n\nThere is **no public signup**. Superadmin and business admin both start at `POST /api/v1/auth/login`. The account type decides the next step.\n\n## Superadmin login (platform admin)\n\nThe superadmin manages the whole platform: catalogue modules, business types, and tenant onboarding. Platform routes live under `/api/v1/platform/*`.\n\n### Create the first superadmin\n\n1. Set `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` in `.env`.\n2. Run `npm run seed:platform-admin`.\n3. Use that same email and password in Scalar. There is no default production password.\n\n### Superadmin login\n\n1. Open **Auth → POST /api/v1/auth/login**.\n2. Send `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` from `.env`.\n3. A successful login returns `accessToken`, `csrfToken`, and `platformAdmin: true`.\n4. Copy `data.accessToken`. In Scalar, open **Authentication**, choose **Bearer**, and paste the token.\n5. Call **GET /api/v1/platform/tenants**. Superadmin routes need the Bearer token only.\n\n## Business admin login (tenant owner)\n\nThe business admin manages one business: branches, roles, staff, and settings. Tenant routes need `Authorization: Bearer <accessToken>` and header `x-tenant-id`.\n\nA business admin account is created by the superadmin. The owner then accepts the invitation and signs in.\n\n### Create the business admin\n\n1. Complete superadmin login and paste the superadmin `accessToken` into Scalar Authentication.\n2. `POST /api/v1/platform/modules` if the catalogue is empty.\n3. `POST /api/v1/platform/business-types` and copy the returned business type `id`.\n4. `POST /api/v1/platform/tenants` with the business name and the owner name/email.\n5. In development, the onboard response includes `invitationToken`. Copy it.\n\n### Activate and sign in as business admin\n\n1. Open **POST /api/v1/auth/invitations/accept**.\n2. Send `{ \"token\": \"<invitationToken>\", \"name\": \"<owner name>\", \"password\": \"<at least 10 characters>\" }`.\n3. Open **POST /api/v1/auth/login** with the owner email and the password you just set.\n4. Business admin login returns `accessToken` immediately. Paste that token into Scalar Authentication.\n5. Call **GET /api/v1/session/bootstrap**. Copy `data.activeTenant.id` or `data.workspaces[0].id`.\n6. For tenant routes such as **GET /api/v1/branches**, add header `x-tenant-id: <tenant id>`. `x-branch-id` is optional.\n\nA business admin token can call tenant routes for that business. Platform routes require a superadmin token.\n\n## Password reset\n\n1. Open **POST /api/v1/auth/password/reset** and send the account email.\n2. The API checks that the email exists, then sends a 6-digit OTP.\n3. Open **POST /api/v1/auth/password/reset/confirm** with `email`, `otp`, and the new `password`.\n4. Sign in with the new password.\n\n## Using the token in Scalar\n\nAfter login, copy `data.accessToken`. Open the Authentication panel, select Bearer, paste the token, then Test Request on a protected route.\n\nAccess tokens expire (default 10 minutes). Call **POST /api/v1/auth/refresh** with the `refresh_token` cookie and header `x-csrf-token` set to `data.csrfToken` from the completed login.\n\n## Headers\n\n- `Authorization: Bearer <accessToken>` — every protected route\n- `x-tenant-id` — every Tenant route\n- `x-branch-id` — optional branch scope\n- `x-csrf-token` — refresh and logout\n- `Idempotency-Key` — required on tenant onboarding, branch create, role create, and membership invite\n\nAfter repeated failed logins, send `turnstileToken: \"dev-pass\"` in local development."
+    "description": "Open this page at `/docs` to try every route.\n\nThere is **no public signup**. Superadmin and business admin both start at `POST /api/v1/auth/login`. The account type decides the next step.\n\n## Superadmin login (platform admin)\n\nThe superadmin manages the whole platform: catalogue modules, business types, and tenant onboarding. Platform routes live under `/api/v1/platform/*`.\n\n### Create the first superadmin\n\n1. Set `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` in `.env`.\n2. Run `npm run seed:platform-admin`.\n3. Use that same email and password in Scalar. There is no default production password.\n\n### Superadmin login\n\n1. Open **Auth → POST /api/v1/auth/login**.\n2. Send `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` from `.env`.\n3. A successful login returns `accessToken`, `csrfToken`, and `platformAdmin: true`.\n4. Copy `data.accessToken`. In Scalar, open **Authentication**, choose **Bearer**, and paste the token.\n5. Call **GET /api/v1/platform/tenants**. Superadmin routes need the Bearer token only.\n\n### Create another superadmin\n\n1. Complete superadmin login and paste the Bearer token.\n2. Call **POST /api/v1/platform/admins** with the new name, email, and a password of at least 10 characters.\n3. The new superadmin logs in with **POST /api/v1/auth/login** using that email and password.\n\n## Business admin login (tenant owner)\n\nThe business admin manages one business: branches, roles, staff, and settings. Tenant routes need `Authorization: Bearer <accessToken>` and header `x-tenant-id`.\n\nA business admin account is created by the superadmin. The owner then accepts the invitation and signs in.\n\n### Create the business admin\n\n1. Complete superadmin login and paste the superadmin `accessToken` into Scalar Authentication.\n2. `POST /api/v1/platform/modules` if the catalogue is empty.\n3. `POST /api/v1/platform/business-types` and copy the returned business type `id`.\n4. `POST /api/v1/platform/tenants` with the business name and the owner name/email.\n5. In development, the onboard response includes `invitationToken`. Copy it.\n\n### Activate and sign in as business admin\n\n1. Open **POST /api/v1/auth/invitations/accept**.\n2. Send `{ \"token\": \"<invitationToken>\", \"name\": \"<owner name>\", \"password\": \"<at least 10 characters>\" }`.\n3. Open **POST /api/v1/auth/login** with the owner email and the password you just set.\n4. Business admin login returns `accessToken` immediately. Paste that token into Scalar Authentication.\n5. Call **GET /api/v1/session/bootstrap**. Copy `data.activeTenant.id` or `data.workspaces[0].id`.\n6. For tenant routes such as **GET /api/v1/branches**, add header `x-tenant-id: <tenant id>`. `x-branch-id` is optional.\n\nA business admin token can call tenant routes for that business. Platform routes require a superadmin token.\n\n## Password reset\n\n1. Open **POST /api/v1/auth/password/reset** and send the account email.\n2. The API checks that the email exists, then sends a 6-digit OTP.\n3. Open **POST /api/v1/auth/password/reset/confirm** with `email`, `otp`, and the new `password`.\n4. Sign in with the new password.\n\n## Using the token in Scalar\n\nAfter login, copy `data.accessToken`. Open the Authentication panel, select Bearer, paste the token, then Test Request on a protected route.\n\nAccess tokens expire (default 10 minutes). Call **POST /api/v1/auth/refresh** with the `refresh_token` cookie and header `x-csrf-token` set to `data.csrfToken` from the completed login.\n\n## Headers\n\n- `Authorization: Bearer <accessToken>` — every protected route\n- `x-tenant-id` — every Tenant route\n- `x-branch-id` — optional branch scope\n- `x-csrf-token` — refresh and logout\n- `Idempotency-Key` — required on tenant onboarding, branch create, role create, and membership invite\n\nAfter repeated failed logins, send `turnstileToken: \"dev-pass\"` in local development."
   },
   "servers": [
     {
@@ -1243,6 +1243,133 @@
             "description": "Success",
             "content": {
               "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/admins": {
+      "post": {
+        "tags": [
+          "Platform"
+        ],
+        "summary": "Create another superadmin",
+        "description": "Superadmin only.\n\n1. Login as an existing superadmin and paste the Bearer token.\n2. Send the new admin name, email, and a password of at least 10 characters.\n3. The new superadmin can then login with POST /api/v1/auth/login using that email and password.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "name": "Second Superadmin",
+                "email": "second-admin@example.com",
+                "password": "at-least-10-characters"
+              },
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "64b0f0f0f0f0f0f0f0f0f0f3",
+                    "userId": "64b0f0f0f0f0f0f0f0f0f0f4",
+                    "name": "Second Superadmin",
+                    "email": "second-admin@example.com",
+                    "status": "active"
+                  },
+                  "requestId": "req-example"
+                },
                 "schema": {
                   "$ref": "#/components/schemas/SuccessResponse"
                 }

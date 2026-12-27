@@ -346,6 +346,69 @@ export async function suspendTenant({ tenantId, actor, requestId }) {
   });
 }
 
+function publicPlatformAdmin(user, platformAdmin) {
+  return {
+    id: String(platformAdmin._id),
+    userId: String(user._id),
+    name: user.name,
+    email: user.emailNormalized,
+    status: platformAdmin.status,
+  };
+}
+
+export async function createPlatformAdmin({ body, actor, requestId }) {
+  const emailNormalized = normalizeEmail(body.email);
+
+  return withTransaction(async (session) => {
+    const existingUser = await User.findOne({ emailNormalized }).session(session);
+    if (existingUser) {
+      const existingAdmin = await PlatformAdmin.findOne({ userId: existingUser._id }).session(session);
+      if (existingAdmin) {
+        throw conflictError('Platform admin already exists');
+      }
+      throw conflictError('A user with this email already exists');
+    }
+
+    const [user] = await User.create(
+      [
+        {
+          name: body.name || 'Platform Admin',
+          emailNormalized,
+          passwordHash: await hashPassword(body.password),
+          status: USER_STATUS.ACTIVE,
+        },
+      ],
+      { session },
+    );
+
+    const [platformAdmin] = await PlatformAdmin.create(
+      [
+        {
+          userId: user._id,
+          permissions: [...PLATFORM_PERMISSIONS],
+          status: 'active',
+          mfaRequired: true,
+        },
+      ],
+      { session },
+    );
+
+    await writeAudit({
+      scope: platformScope(),
+      actorId: actor?.userId,
+      actorType: 'platformAdmin',
+      action: 'platform.admins.create',
+      resourceType: 'PlatformAdmin',
+      resourceId: platformAdmin._id,
+      requestId,
+      after: { email: emailNormalized, userId: String(user._id) },
+      session,
+    });
+
+    return publicPlatformAdmin(user, platformAdmin);
+  });
+}
+
 export async function seedPlatformAdmin({ email, password, name }) {
   const emailNormalized = normalizeEmail(email);
   let user = await User.findOne({ emailNormalized }).select('+passwordHash');
