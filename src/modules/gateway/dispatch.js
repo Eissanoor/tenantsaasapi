@@ -8,9 +8,10 @@ export function applyActionRequest(req) {
   const { method, id, tenantId, ...rest } = req.body ?? {};
   const query = {};
   const body = {};
+  const isListMethod = String(method || '').startsWith('list');
 
   for (const [key, value] of Object.entries(rest)) {
-    if (LIST_KEYS.has(key)) {
+    if (isListMethod && LIST_KEYS.has(key)) {
       query[key] = value;
     } else {
       body[key] = value;

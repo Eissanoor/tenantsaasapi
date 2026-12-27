@@ -29,14 +29,18 @@ const bodies = {
     method: z.enum([
       'listBusinessTypes',
       'createBusinessType',
+      'updateBusinessType',
       'listModules',
       'createModule',
+      'updateModule',
       'listTenants',
       'onboardTenant',
+      'updateTenant',
       'suspendTenant',
       'createAdmin',
       'listAuditLogs',
     ]),
+    id: objectId.optional(),
     name: z.string().optional(),
     code: z.string().optional(),
     slug: z.string().optional(),
@@ -377,8 +381,11 @@ Superadmin only. One endpoint for every platform action. Send the Bearer token a
 **Methods**
 - \`listBusinessTypes\`, \`listModules\`, \`listTenants\`, \`listAuditLogs\` — optional \`limit\`, \`cursor\`, \`search\`, \`sort\`, \`status\`
 - \`createBusinessType\` — \`name\`, \`code\`, optional \`description\`, \`defaultModuleIds\`
+- \`updateBusinessType\` — \`id\` plus fields to change
 - \`createModule\` — \`name\`, \`code\`, optional \`permissions\`, \`dependencyIds\`
+- \`updateModule\` — \`id\` plus fields to change
 - \`onboardTenant\` — \`name\`, \`code\`, \`slug\`, \`businessTypeId\`, \`owner\`; requires \`Idempotency-Key\`
+- \`updateTenant\` — \`tenantId\` plus \`name\`, \`slug\`, or \`status\`
 - \`suspendTenant\` — \`tenantId\`
 - \`createAdmin\` — \`email\`, \`password\`, optional \`name\`
 

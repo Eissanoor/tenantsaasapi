@@ -7,6 +7,10 @@ export const PLATFORM_ACTIONS = {
     permission: 'platform.modules.manage',
     handler: 'createBusinessType',
   },
+  updateBusinessType: {
+    permission: 'platform.modules.manage',
+    handler: 'updateBusinessType',
+  },
   listModules: {
     permission: 'platform.modules.manage',
     handler: 'listModules',
@@ -14,6 +18,10 @@ export const PLATFORM_ACTIONS = {
   createModule: {
     permission: 'platform.modules.manage',
     handler: 'createModule',
+  },
+  updateModule: {
+    permission: 'platform.modules.manage',
+    handler: 'updateModule',
   },
   listTenants: {
     permission: 'platform.tenants.read',
@@ -23,6 +31,10 @@ export const PLATFORM_ACTIONS = {
     permission: 'platform.tenants.create',
     handler: 'onboardTenant',
     idempotency: true,
+  },
+  updateTenant: {
+    permission: 'platform.tenants.update',
+    handler: 'updateTenant',
   },
   suspendTenant: {
     permission: 'platform.tenants.suspend',

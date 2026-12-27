@@ -114,6 +114,30 @@ describe('phase 2 identity and tenant isolation', () => {
       });
     expect(typeResponse.status).toBe(201);
 
+    const updatedModule = await request(runtime.app)
+      .post('/api/v1/platform')
+      .set('Authorization', `Bearer ${platformAuth.accessToken}`)
+      .send({
+        method: 'updateModule',
+        id: moduleResponse.body.data.id,
+        name: 'Sales Updated',
+        status: 'active',
+      });
+    expect(updatedModule.status).toBe(200);
+    expect(updatedModule.body.data.name).toBe('Sales Updated');
+
+    const updatedType = await request(runtime.app)
+      .post('/api/v1/platform')
+      .set('Authorization', `Bearer ${platformAuth.accessToken}`)
+      .send({
+        method: 'updateBusinessType',
+        id: typeResponse.body.data.id,
+        name: 'Battery Shop Updated',
+        status: 'active',
+      });
+    expect(updatedType.status).toBe(200);
+    expect(updatedType.body.data.name).toBe('Battery Shop Updated');
+
     const onboardA = await request(runtime.app)
       .post('/api/v1/platform')
       .set('Authorization', `Bearer ${platformAuth.accessToken}`)
@@ -129,6 +153,17 @@ describe('phase 2 identity and tenant isolation', () => {
     expect(onboardA.status).toBe(201);
     expect(onboardA.body.data.invitationToken).toBeTruthy();
     tenantA = onboardA.body.data;
+
+    const updatedTenant = await request(runtime.app)
+      .post('/api/v1/platform')
+      .set('Authorization', `Bearer ${platformAuth.accessToken}`)
+      .send({
+        method: 'updateTenant',
+        tenantId: tenantA.tenant.id,
+        name: 'Tenant A Updated',
+      });
+    expect(updatedTenant.status).toBe(200);
+    expect(updatedTenant.body.data.name).toBe('Tenant A Updated');
 
     const onboardB = await request(runtime.app)
       .post('/api/v1/platform')
@@ -191,6 +226,21 @@ describe('phase 2 identity and tenant isolation', () => {
       .send({ method: 'createBranch', name: 'Branch A2', code: 'a2' });
     expect(extraBranch.status).toBe(201);
     branchA2 = extraBranch.body.data;
+
+    const updatedBranch = await request(runtime.app)
+      .post('/api/v1/tenant')
+      .set('Authorization', `Bearer ${ownerA.accessToken}`)
+      .set('x-tenant-id', tenantA.tenant.id)
+      .send({
+        method: 'updateBranch',
+        id: branchA2.id,
+        name: 'Branch A2 Updated',
+        status: 'active',
+      });
+    expect(updatedBranch.status).toBe(200);
+    expect(updatedBranch.body.data.name).toBe('Branch A2 Updated');
+    expect(updatedBranch.body.data.status).toBe('active');
+    branchA2 = updatedBranch.body.data;
 
     const roles = await request(runtime.app)
       .post('/api/v1/tenant')

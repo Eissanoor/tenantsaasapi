@@ -1318,7 +1318,7 @@
           "Platform"
         ],
         "summary": "Run a superadmin action",
-        "description": "Superadmin only. One endpoint for every platform action. Send the Bearer token and a JSON body with `method`.\n\n**Methods**\n- `listBusinessTypes`, `listModules`, `listTenants`, `listAuditLogs` — optional `limit`, `cursor`, `search`, `sort`, `status`\n- `createBusinessType` — `name`, `code`, optional `description`, `defaultModuleIds`\n- `createModule` — `name`, `code`, optional `permissions`, `dependencyIds`\n- `onboardTenant` — `name`, `code`, `slug`, `businessTypeId`, `owner`; requires `Idempotency-Key`\n- `suspendTenant` — `tenantId`\n- `createAdmin` — `email`, `password`, optional `name`\n\nExample: `{ \"method\": \"listTenants\" }`",
+        "description": "Superadmin only. One endpoint for every platform action. Send the Bearer token and a JSON body with `method`.\n\n**Methods**\n- `listBusinessTypes`, `listModules`, `listTenants`, `listAuditLogs` — optional `limit`, `cursor`, `search`, `sort`, `status`\n- `createBusinessType` — `name`, `code`, optional `description`, `defaultModuleIds`\n- `updateBusinessType` — `id` plus fields to change\n- `createModule` — `name`, `code`, optional `permissions`, `dependencyIds`\n- `updateModule` — `id` plus fields to change\n- `onboardTenant` — `name`, `code`, `slug`, `businessTypeId`, `owner`; requires `Idempotency-Key`\n- `updateTenant` — `tenantId` plus `name`, `slug`, or `status`\n- `suspendTenant` — `tenantId`\n- `createAdmin` — `email`, `password`, optional `name`\n\nExample: `{ \"method\": \"listTenants\" }`",
         "security": [
           {
             "bearerAuth": []
@@ -1350,14 +1350,21 @@
                     "enum": [
                       "listBusinessTypes",
                       "createBusinessType",
+                      "updateBusinessType",
                       "listModules",
                       "createModule",
+                      "updateModule",
                       "listTenants",
                       "onboardTenant",
+                      "updateTenant",
                       "suspendTenant",
                       "createAdmin",
                       "listAuditLogs"
                     ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{24}$"
                   },
                   "name": {
                     "type": "string"

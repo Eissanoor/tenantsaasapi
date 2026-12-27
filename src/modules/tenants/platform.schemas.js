@@ -9,11 +9,37 @@ export const businessTypeCreateSchema = z.object({
   defaultModuleIds: z.array(objectId).max(50).optional(),
 });
 
+export const businessTypeUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  description: z.string().trim().max(500).optional(),
+  defaultModuleIds: z.array(objectId).max(50).optional(),
+  status: z.enum(['active', 'disabled']).optional(),
+});
+
 export const moduleCreateSchema = z.object({
   name: z.string().trim().min(1).max(120),
   code: z.string().trim().min(1).max(60),
   permissions: z.array(z.string().min(1)).max(100).optional(),
   dependencyIds: z.array(objectId).max(50).optional(),
+});
+
+export const moduleUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  permissions: z.array(z.string().min(1)).max(100).optional(),
+  dependencyIds: z.array(objectId).max(50).optional(),
+  status: z.enum(['active', 'disabled']).optional(),
+});
+
+export const tenantUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  slug: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .regex(/^[a-z0-9-]+$/i)
+    .optional(),
+  status: z.enum(['active', 'suspended']).optional(),
 });
 
 export const tenantOnboardSchema = z.object({

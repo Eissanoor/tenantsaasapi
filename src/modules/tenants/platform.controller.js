@@ -13,6 +13,9 @@ import {
   publicModule,
   publicTenant,
   suspendTenant,
+  updateBusinessType,
+  updateModule,
+  updateTenant,
 } from './platform.service.js';
 
 function actorFrom(req) {
@@ -33,6 +36,16 @@ export function createPlatformController({ config }) {
       sendSuccess(res, { data: publicBusinessType(created), statusCode: 201 });
     },
 
+    async updateBusinessType(req, res) {
+      const updated = await updateBusinessType({
+        id: req.params.id,
+        body: req.body,
+        actor: actorFrom(req),
+        requestId: req.requestId,
+      });
+      sendSuccess(res, { data: publicBusinessType(updated) });
+    },
+
     async listModules(req, res) {
       const page = await listModules({ query: req.query, secret });
       sendSuccess(res, { data: page.items, meta: page.meta });
@@ -41,6 +54,16 @@ export function createPlatformController({ config }) {
     async createModule(req, res) {
       const created = await createModule(req.body);
       sendSuccess(res, { data: publicModule(created), statusCode: 201 });
+    },
+
+    async updateModule(req, res) {
+      const updated = await updateModule({
+        id: req.params.id,
+        body: req.body,
+        actor: actorFrom(req),
+        requestId: req.requestId,
+      });
+      sendSuccess(res, { data: publicModule(updated) });
     },
 
     async listTenants(req, res) {
@@ -57,6 +80,16 @@ export function createPlatformController({ config }) {
         idempotencyKey: req.idempotencyKey,
       });
       sendSuccess(res, { data: result.data, statusCode: result.statusCode });
+    },
+
+    async updateTenant(req, res) {
+      const tenant = await updateTenant({
+        tenantId: req.params.tenantId,
+        body: req.body,
+        actor: actorFrom(req),
+        requestId: req.requestId,
+      });
+      sendSuccess(res, { data: publicTenant(tenant) });
     },
 
     async suspendTenant(req, res) {

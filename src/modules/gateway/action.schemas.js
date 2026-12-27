@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import {
   businessTypeCreateSchema,
+  businessTypeUpdateSchema,
   moduleCreateSchema,
+  moduleUpdateSchema,
   platformAdminCreateSchema,
   tenantOnboardSchema,
+  tenantUpdateSchema,
 } from '../tenants/platform.schemas.js';
 import {
   branchCreateSchema,
@@ -28,10 +31,13 @@ const listFields = {
 export const platformActionSchema = z.discriminatedUnion('method', [
   z.object({ method: z.literal('listBusinessTypes'), ...listFields }),
   businessTypeCreateSchema.extend({ method: z.literal('createBusinessType') }),
+  businessTypeUpdateSchema.extend({ method: z.literal('updateBusinessType'), id: objectId }),
   z.object({ method: z.literal('listModules'), ...listFields }),
   moduleCreateSchema.extend({ method: z.literal('createModule') }),
+  moduleUpdateSchema.extend({ method: z.literal('updateModule'), id: objectId }),
   z.object({ method: z.literal('listTenants'), ...listFields }),
   tenantOnboardSchema.extend({ method: z.literal('onboardTenant') }),
+  tenantUpdateSchema.extend({ method: z.literal('updateTenant'), tenantId: objectId }),
   z.object({ method: z.literal('suspendTenant'), tenantId: objectId }),
   platformAdminCreateSchema.extend({ method: z.literal('createAdmin') }),
   z.object({ method: z.literal('listAuditLogs'), ...listFields }),

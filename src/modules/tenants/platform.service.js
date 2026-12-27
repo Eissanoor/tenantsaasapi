@@ -90,6 +90,45 @@ export async function listBusinessTypes({ query, secret }) {
   });
 }
 
+export async function updateBusinessType({ id, body, actor, requestId }) {
+  if (body.defaultModuleIds) {
+    const modules = await Module.find({ _id: { $in: body.defaultModuleIds }, status: 'active' });
+    if (modules.length !== body.defaultModuleIds.length) {
+      throw notFoundError('One or more modules were not found');
+    }
+  }
+
+  return withTransaction(async (session) => {
+    const businessType = await BusinessType.findById(id).session(session);
+    if (!businessType) {
+      throw notFoundError('Resource not found');
+    }
+
+    const before = publicBusinessType(businessType);
+    if (body.name) businessType.name = body.name;
+    if (body.description !== undefined) businessType.description = body.description;
+    if (body.defaultModuleIds) businessType.defaultModuleIds = body.defaultModuleIds;
+    if (body.status) businessType.status = body.status;
+    await businessType.save({ session });
+
+    const after = publicBusinessType(businessType);
+    await writeAudit({
+      scope: platformScope(),
+      actorId: actor?.userId,
+      actorType: 'platformAdmin',
+      action: 'platform.business-types.update',
+      resourceType: 'BusinessType',
+      resourceId: businessType._id,
+      requestId,
+      before,
+      after,
+      session,
+    });
+
+    return businessType;
+  });
+}
+
 export async function createModule(body) {
   const existing = await Module.findOne({ code: body.code.toLowerCase() });
   if (existing) {
@@ -114,6 +153,48 @@ export async function listModules({ query, secret }) {
     allowedSorts: ['name', 'createdAt'],
     allowedFilters: ['status'],
     mapItem: publicModule,
+  });
+}
+
+export async function updateModule({ id, body, actor, requestId }) {
+  if (body.dependencyIds) {
+    if (body.dependencyIds.some((dependencyId) => String(dependencyId) === String(id))) {
+      throw conflictError('A module cannot depend on itself');
+    }
+    const dependencies = await Module.find({ _id: { $in: body.dependencyIds } });
+    if (dependencies.length !== body.dependencyIds.length) {
+      throw notFoundError('One or more modules were not found');
+    }
+  }
+
+  return withTransaction(async (session) => {
+    const moduleDoc = await Module.findById(id).session(session);
+    if (!moduleDoc) {
+      throw notFoundError('Resource not found');
+    }
+
+    const before = publicModule(moduleDoc);
+    if (body.name) moduleDoc.name = body.name;
+    if (body.permissions) moduleDoc.permissions = body.permissions;
+    if (body.dependencyIds) moduleDoc.dependencyIds = body.dependencyIds;
+    if (body.status) moduleDoc.status = body.status;
+    await moduleDoc.save({ session });
+
+    const after = publicModule(moduleDoc);
+    await writeAudit({
+      scope: platformScope(),
+      actorId: actor?.userId,
+      actorType: 'platformAdmin',
+      action: 'platform.modules.update',
+      resourceType: 'Module',
+      resourceId: moduleDoc._id,
+      requestId,
+      before,
+      after,
+      session,
+    });
+
+    return moduleDoc;
   });
 }
 
@@ -306,6 +387,45 @@ export async function onboardTenant({ config, body, actor, requestId, idempotenc
 
       return response;
     },
+  });
+}
+
+export async function updateTenant({ tenantId, body, actor, requestId }) {
+  return withTransaction(async (session) => {
+    const tenant = await Tenant.findById(tenantId).session(session);
+    if (!tenant) {
+      throw notFoundError('Resource not found');
+    }
+
+    const before = publicTenant(tenant);
+    if (body.slug) {
+      const slug = body.slug.toLowerCase();
+      const existing = await Tenant.findOne({ slug, _id: { $ne: tenant._id } }).session(session);
+      if (existing) {
+        throw conflictError('Tenant slug already exists');
+      }
+      tenant.slug = slug;
+    }
+
+    if (body.name) tenant.name = body.name;
+    if (body.status) tenant.status = body.status;
+    await tenant.save({ session });
+
+    const after = publicTenant(tenant);
+    await writeAudit({
+      scope: platformScope(),
+      actorId: actor?.userId,
+      actorType: 'platformAdmin',
+      action: 'platform.tenants.update',
+      resourceType: 'Tenant',
+      resourceId: tenant._id,
+      requestId,
+      before,
+      after,
+      session,
+    });
+
+    return tenant;
   });
 }
 
