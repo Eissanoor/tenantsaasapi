@@ -29,7 +29,8 @@ export const passwordResetRequestSchema = z.object({
 });
 
 export const passwordResetConfirmSchema = z.object({
-  token: z.string().min(1),
+  email: z.string().trim().email(),
+  otp: z.string().regex(/^\d{6}$/, 'OTP must be a 6-digit code'),
   password: z.string().min(10).max(128),
 });
 

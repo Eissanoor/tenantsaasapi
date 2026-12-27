@@ -48,6 +48,8 @@ Create commands such as `POST /api/v1/platform/tenants` require an `Idempotency-
 
 Local Turnstile uses the `local-dev` secret. After repeated failed logins, send `turnstileToken: "dev-pass"`.
 
+Password reset uses a 6-digit OTP. `POST /api/v1/auth/password/reset` checks that the email exists, then sends the OTP when `SMTP_HOST` and `SMTP_FROM` are set. Without SMTP in local development, the response includes `otp` so the reset can be completed in Scalar. Confirm with `POST /api/v1/auth/password/reset/confirm` using `email`, `otp`, and the new `password`.
+
 ## Replica set notes
 
 A replica set is required before transaction tests. Initialize it and wait until readiness reports `replicaSet: up`.

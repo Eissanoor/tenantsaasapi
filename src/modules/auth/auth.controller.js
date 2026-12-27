@@ -74,17 +74,23 @@ export function createAuthController({ config, redisClients, logger }) {
     },
 
     async requestPasswordReset(req, res) {
-      const data = await requestPasswordReset({ config, email: req.body.email });
+      const data = await requestPasswordReset({
+        config,
+        redis: redisClients.security,
+        email: req.body.email,
+        logger,
+      });
       sendSuccess(res, { data });
     },
 
     async confirmPasswordReset(req, res) {
-      await confirmPasswordReset({
+      const data = await confirmPasswordReset({
         config,
-        token: req.body.token,
+        email: req.body.email,
+        otp: req.body.otp,
         password: req.body.password,
       });
-      sendSuccess(res, { data: { reset: true } });
+      sendSuccess(res, { data });
     },
 
     async setupMfa(req, res) {

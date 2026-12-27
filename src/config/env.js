@@ -36,6 +36,12 @@ const envSchema = z
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
     DOCS_ENABLED: booleanFromString.default('true'),
     TRUST_PROXY: booleanFromString.default('false'),
+    SMTP_HOST: z.string().optional().default(''),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_SECURE: booleanFromString.default('false'),
+    SMTP_USER: z.string().optional().default(''),
+    SMTP_PASS: z.string().optional().default(''),
+    SMTP_FROM: z.string().optional().default(''),
   })
   .superRefine((value, ctx) => {
     const origins = value.CORS_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean);
@@ -78,6 +84,14 @@ const envSchema = z
           code: 'custom',
           path: ['REFRESH_TOKEN_PEPPER'],
           message: 'REFRESH_TOKEN_PEPPER cannot use a placeholder in production',
+        });
+      }
+
+      if (!value.SMTP_HOST || !value.SMTP_FROM) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['SMTP_HOST'],
+          message: 'SMTP_HOST and SMTP_FROM are required in production to send password reset OTPs',
         });
       }
     }
@@ -187,5 +201,6 @@ export function loadEnv(source = process.env, { loadFile = true } = {}) {
     corsOrigins: [...new Set(corsOrigins)],
     isProduction: parsed.data.NODE_ENV === 'production',
     isTest: parsed.data.NODE_ENV === 'test',
+    smtpConfigured: Boolean(parsed.data.SMTP_HOST && parsed.data.SMTP_FROM),
   });
 }

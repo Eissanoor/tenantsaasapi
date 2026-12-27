@@ -17,6 +17,8 @@ const REDACT_PATHS = [
   'mfaToken',
   'invitationToken',
   'resetToken',
+  'otp',
+  'SMTP_PASS',
   'PLATFORM_ADMIN_PASSWORD',
 ];
 

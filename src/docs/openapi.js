@@ -188,6 +188,13 @@ A business admin account is created by the superadmin. The owner then accepts th
 
 A business admin token can call tenant routes for that business. Platform routes require a superadmin token.
 
+## Password reset
+
+1. Open **POST /api/v1/auth/password/reset** and send the account email.
+2. The API checks that the email exists, then sends a 6-digit OTP.
+3. Open **POST /api/v1/auth/password/reset/confirm** with \`email\`, \`otp\`, and the new \`password\`.
+4. Sign in with the new password.
+
 ## Using the token in Scalar
 
 After login, copy \`data.accessToken\`. Open the Authentication panel, select Bearer, paste the token, then Test Request on a protected route.

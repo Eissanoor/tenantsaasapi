@@ -14,6 +14,7 @@ const REDACT_KEYS = new Set([
   'secret',
   'mfaSecretEncrypted',
   'resetToken',
+  'otp',
 ]);
 
 export function redactAuditValue(value) {

@@ -1,4 +1,11 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+  randomInt,
+  scryptSync,
+} from 'node:crypto';
 import argon2 from 'argon2';
 
 export function normalizeEmail(email) {
@@ -13,6 +20,10 @@ export function hashToken(token, pepper) {
 
 export function createOpaqueToken() {
   return randomBytes(32).toString('base64url');
+}
+
+export function createOtpCode() {
+  return String(randomInt(0, 1_000_000)).padStart(6, '0');
 }
 
 export async function hashPassword(password) {

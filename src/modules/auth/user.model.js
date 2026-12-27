@@ -17,6 +17,7 @@ const userSchema = new mongoose.Schema(
     lastLoginAt: { type: Date },
     passwordResetTokenHash: { type: String, select: false },
     passwordResetExpiresAt: { type: Date, select: false },
+    passwordResetAttempts: { type: Number, default: 0, select: false },
     mfaEnabled: { type: Boolean, default: false },
     mfaSecretEncrypted: { type: String, select: false },
     authVersion: { type: Number, default: 1 },

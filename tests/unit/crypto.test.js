@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createOpaqueToken,
+  createOtpCode,
   decryptSecret,
   encryptSecret,
   hashToken,
@@ -17,6 +18,10 @@ describe('crypto helpers', () => {
     const hashed = hashToken(token, 'pepper-value-that-is-long-enough');
     expect(hashed).not.toBe(token);
     expect(hashed).toHaveLength(64);
+  });
+
+  it('creates a 6-digit OTP', () => {
+    expect(createOtpCode()).toMatch(/^\d{6}$/);
   });
 
   it('round-trips encrypted MFA secrets', () => {

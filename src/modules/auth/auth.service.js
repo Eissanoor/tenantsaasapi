@@ -28,8 +28,11 @@ import {
 import { verifyTurnstile } from './turnstile.service.js';
 import { confirmMfaSetup, beginMfaSetup, isPlatformMfaEnforced, verifyMfaCode } from './mfa.service.js';
 import {
+  confirmPasswordReset as confirmPasswordResetWithOtp,
+  requestPasswordReset as requestPasswordResetOtp,
+} from './passwordReset.service.js';
+import {
   createRefreshSession,
-  revokeAllUserSessions,
   revokeSession,
   rotateRefreshToken,
   signAccessToken,
@@ -205,45 +208,12 @@ export async function logout({ config, rawToken, userId, sessionId, resHelpers }
   resHelpers.clearCookies();
 }
 
-export async function requestPasswordReset({ config, email }) {
-  const user = await User.findOne({ emailNormalized: normalizeEmail(email) }).select(
-    '+passwordResetTokenHash +passwordResetExpiresAt',
-  );
-
-  const response = { accepted: true };
-  if (!user || user.status === USER_STATUS.SUSPENDED) {
-    return response;
-  }
-
-  const rawToken = createOpaqueToken();
-  user.passwordResetTokenHash = hashToken(rawToken, config.REFRESH_TOKEN_PEPPER);
-  user.passwordResetExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
-  await user.save();
-
-  if (!config.isProduction) {
-    response.resetToken = rawToken;
-  }
-
-  return response;
+export async function requestPasswordReset(payload) {
+  return requestPasswordResetOtp(payload);
 }
 
-export async function confirmPasswordReset({ config, token, password }) {
-  const tokenHash = hashToken(token, config.REFRESH_TOKEN_PEPPER);
-  const user = await User.findOne({ passwordResetTokenHash: tokenHash }).select(
-    '+passwordHash +passwordResetTokenHash +passwordResetExpiresAt',
-  );
-
-  if (!user || !user.passwordResetExpiresAt || user.passwordResetExpiresAt.getTime() < Date.now()) {
-    throw unauthorizedError('Invalid or expired reset token');
-  }
-
-  user.passwordHash = await hashPassword(password);
-  user.passwordResetTokenHash = undefined;
-  user.passwordResetExpiresAt = undefined;
-  user.status = USER_STATUS.ACTIVE;
-  user.authVersion += 1;
-  await user.save();
-  await revokeAllUserSessions(user._id);
+export async function confirmPasswordReset(payload) {
+  return confirmPasswordResetWithOtp(payload);
 }
 
 export async function acceptInvitation({ config, body }) {

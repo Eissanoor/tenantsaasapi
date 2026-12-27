@@ -17,7 +17,8 @@ const bodies = {
     email: z.string().email(),
   }),
   '/api/v1/auth/password/reset/confirm': z.object({
-    token: z.string(),
+    email: z.string().email(),
+    otp: z.string(),
     password: z.string(),
   }),
   '/api/v1/session/workspace': z.object({
@@ -83,6 +84,14 @@ const bodyExamples = {
     token: 'invitation-token-from-onboard-response',
     name: 'Business Owner',
     password: 'OwnerPass123!',
+  },
+  '/api/v1/auth/password/reset': {
+    email: 'admin@tenantsaas.local',
+  },
+  '/api/v1/auth/password/reset/confirm': {
+    email: 'admin@tenantsaas.local',
+    otp: '482193',
+    password: 'NewOwnerPass123!',
   },
   '/api/v1/platform/tenants': {
     name: 'City Battery Shop',
@@ -287,18 +296,52 @@ If the email already has an active account, accept the invitation after signing 
     method: 'post',
     path: '/api/v1/auth/password/reset',
     tag: 'Auth',
-    summary: 'Request a password reset',
-    description:
-      'Starts a password reset for a superadmin or business admin email. In development the response may include `resetToken`. Production never returns the token.',
+    summary: 'Request a password reset OTP',
+    description: `
+Step 1 of password reset.
+
+1. Send the account email.
+2. The API checks that the email exists in the database.
+3. If the account is active, a 6-digit OTP is created and emailed when SMTP is configured.
+4. The OTP expires in 10 minutes.
+
+Unknown emails return \`404\` with \`No account exists for this email\`.
+In local development without SMTP, the response includes \`otp\` so you can finish the reset in Scalar.
+    `.trim(),
     public: true,
+    successExample: {
+      success: true,
+      data: {
+        sent: true,
+        email: 'admin@tenantsaas.local',
+        expiresInSeconds: 600,
+        message: 'A 6-digit OTP was sent to this email. It expires in 10 minutes.',
+      },
+      requestId: 'req-example',
+    },
   },
   {
     method: 'post',
     path: '/api/v1/auth/password/reset/confirm',
     tag: 'Auth',
-    summary: 'Confirm a password reset',
-    description: 'Sets a new password of at least 10 characters and revokes existing sessions.',
+    summary: 'Confirm OTP and set a new password',
+    description: `
+Step 2 of password reset.
+
+1. Send the same email, the 6-digit OTP, and a new password of at least 10 characters.
+2. A valid OTP updates the password and signs the user out of existing sessions.
+3. Sign in again with POST /api/v1/auth/login using the new password.
+    `.trim(),
     public: true,
+    successExample: {
+      success: true,
+      data: {
+        reset: true,
+        email: 'admin@tenantsaas.local',
+        message: 'Password updated. Sign in with the new password.',
+      },
+      requestId: 'req-example',
+    },
   },
   {
     method: 'get',
