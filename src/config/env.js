@@ -22,7 +22,7 @@ const envSchema = z
     REDIS_CACHE_URL: z.string().min(1, 'REDIS_CACHE_URL is required'),
     REDIS_QUEUE_URL: z.string().min(1, 'REDIS_QUEUE_URL is required'),
     REDIS_SECURITY_URL: z.string().min(1, 'REDIS_SECURITY_URL is required'),
-    CORS_ORIGINS: z.string().min(1, 'CORS_ORIGINS is required'),
+    CORS_ORIGINS: z.string().optional().default('*'),
     PUBLIC_APP_URL: z.string().url('PUBLIC_APP_URL must be a valid URL'),
     ACCESS_TOKEN_SECRET: z.string().min(32, 'ACCESS_TOKEN_SECRET must be at least 32 characters'),
     REFRESH_TOKEN_PEPPER: z.string().min(32, 'REFRESH_TOKEN_PEPPER must be at least 32 characters'),
@@ -44,24 +44,6 @@ const envSchema = z
     SMTP_FROM: z.string().optional().default(''),
   })
   .superRefine((value, ctx) => {
-    const origins = value.CORS_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean);
-
-    if (origins.length === 0) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['CORS_ORIGINS'],
-        message: 'CORS_ORIGINS must contain at least one exact origin',
-      });
-    }
-
-    if (origins.includes('*')) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['CORS_ORIGINS'],
-        message: 'CORS_ORIGINS cannot use a wildcard',
-      });
-    }
-
     if (value.NODE_ENV === 'production') {
       if (!value.COOKIE_SECURE) {
         ctx.addIssue({
@@ -184,21 +166,9 @@ export function loadEnv(source = process.env, { loadFile = true } = {}) {
 
   assertHostedDatastores(parsed.data);
 
-  const corsOrigins = parsed.data.CORS_ORIGINS.split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-
-  if (parsed.data.NODE_ENV !== 'production') {
-    corsOrigins.push(
-      `http://localhost:${parsed.data.PORT}`,
-      `http://127.0.0.1:${parsed.data.PORT}`,
-    );
-  }
-
   return Object.freeze({
     ...parsed.data,
     TRUST_PROXY: parsed.data.TRUST_PROXY || process.env.VERCEL === '1',
-    corsOrigins: [...new Set(corsOrigins)],
     isProduction: parsed.data.NODE_ENV === 'production',
     isTest: parsed.data.NODE_ENV === 'test',
     smtpConfigured: Boolean(parsed.data.SMTP_HOST && parsed.data.SMTP_FROM),

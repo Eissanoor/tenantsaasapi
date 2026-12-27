@@ -117,7 +117,7 @@ Press `Ctrl+C`. The server closes HTTP, Redis, and MongoDB connections before ex
 
 1. Host MongoDB as a replica set (MongoDB Atlas) and host Redis, for example Upstash. Copy the TLS Redis URL (`rediss://...`).
 2. In the Vercel project, set Root Directory to `backend` if the Git repo is the parent folder.
-3. Add the production environment variables from `.env.example`. Use strong secrets, set `NODE_ENV=production`, `COOKIE_SECURE=true`, and point `CORS_ORIGINS` and `PUBLIC_APP_URL` at the deployed frontend origin.
+3. Add the production environment variables from `.env.example`. Use strong secrets, set `NODE_ENV=production`, `COOKIE_SECURE=true`, and point `PUBLIC_APP_URL` at the deployed frontend origin. The API allows CORS from all origins.
 4. Replace the local Redis URLs. Set `REDIS_CACHE_URL`, `REDIS_QUEUE_URL`, and `REDIS_SECURITY_URL` to the hosted Redis URL, or set one `REDIS_URL` and leave the three local Redis values unset. `127.0.0.1` Redis works only on your machine.
 5. Deploy with Git or `vercel deploy --prod`. Do not upload `.env`; Vercel reads project environment variables.
 

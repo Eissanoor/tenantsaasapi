@@ -64,14 +64,7 @@ export function createApp({ config, logger, redisClients }) {
   app.use(createHelmetMiddleware(config));
   app.use(
     cors({
-      origin(origin, callback) {
-        if (!origin || config.corsOrigins.includes(origin)) {
-          callback(null, true);
-          return;
-        }
-
-        callback(null, false);
-      },
+      origin: true,
       credentials: true,
       allowedHeaders: [
         'Content-Type',
