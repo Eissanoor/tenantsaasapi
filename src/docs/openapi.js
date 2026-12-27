@@ -147,7 +147,7 @@ There is **no public signup**. Superadmin and business admin both start at \`POS
 
 ## Superadmin login (platform admin)
 
-The superadmin manages the whole platform: catalogue modules, business types, and tenant onboarding. Platform routes live under \`/api/v1/platform/*\`.
+The superadmin manages the whole platform: catalogue modules, business types, and tenant onboarding. All platform actions use one endpoint: \`POST /api/v1/platform\` with a \`method\` field.
 
 ### Create the first superadmin
 
@@ -161,26 +161,26 @@ The superadmin manages the whole platform: catalogue modules, business types, an
 2. Send \`PLATFORM_ADMIN_EMAIL\` and \`PLATFORM_ADMIN_PASSWORD\` from \`.env\`.
 3. A successful login returns \`accessToken\`, \`csrfToken\`, and \`platformAdmin: true\`.
 4. Copy \`data.accessToken\`. In Scalar, open **Authentication**, choose **Bearer**, and paste the token.
-5. Call **GET /api/v1/platform/tenants**. Superadmin routes need the Bearer token only.
+5. Call **POST /api/v1/platform** with \`{ "method": "listTenants" }\`. Superadmin actions need the Bearer token only.
 
 ### Create another superadmin
 
 1. Complete superadmin login and paste the Bearer token.
-2. Call **POST /api/v1/platform/admins** with the new name, email, and a password of at least 10 characters.
+2. Call **POST /api/v1/platform** with \`{ "method": "createAdmin", "name": "...", "email": "...", "password": "..." }\`.
 3. The new superadmin logs in with **POST /api/v1/auth/login** using that email and password.
 
 ## Business admin login (tenant owner)
 
-The business admin manages one business: branches, roles, staff, and settings. Tenant routes need \`Authorization: Bearer <accessToken>\` and header \`x-tenant-id\`.
+The business admin manages one business: branches, roles, staff, and settings. All tenant actions use one endpoint: \`POST /api/v1/tenant\` with a \`method\` field, \`Authorization: Bearer <accessToken>\`, and header \`x-tenant-id\`.
 
 A business admin account is created by the superadmin. The owner then accepts the invitation and signs in.
 
 ### Create the business admin
 
 1. Complete superadmin login and paste the superadmin \`accessToken\` into Scalar Authentication.
-2. \`POST /api/v1/platform/modules\` if the catalogue is empty.
-3. \`POST /api/v1/platform/business-types\` and copy the returned business type \`id\`.
-4. \`POST /api/v1/platform/tenants\` with the business name and the owner name/email.
+2. \`POST /api/v1/platform\` with \`{ "method": "listModules" }\` if you need catalogue ids.
+3. \`POST /api/v1/platform\` with \`{ "method": "createBusinessType", ... }\` and copy the returned business type \`id\`.
+4. \`POST /api/v1/platform\` with \`{ "method": "onboardTenant", ... }\`, the business name, and the owner name/email. Send \`Idempotency-Key\`.
 5. In development, the onboard response includes \`invitationToken\`. Copy it.
 
 ### Activate and sign in as business admin
@@ -190,7 +190,7 @@ A business admin account is created by the superadmin. The owner then accepts th
 3. Open **POST /api/v1/auth/login** with the owner email and the password you just set.
 4. Business admin login returns \`accessToken\` immediately. Paste that token into Scalar Authentication.
 5. Call **GET /api/v1/session/bootstrap**. Copy \`data.activeTenant.id\` or \`data.workspaces[0].id\`.
-6. For tenant routes such as **GET /api/v1/branches**, add header \`x-tenant-id: <tenant id>\`. \`x-branch-id\` is optional.
+6. For tenant actions such as \`{ "method": "listBranches" }\`, call **POST /api/v1/tenant** and add header \`x-tenant-id: <tenant id>\`. \`x-branch-id\` is optional.
 
 A business admin token can call tenant routes for that business. Platform routes require a superadmin token.
 
@@ -210,10 +210,10 @@ Access tokens expire (default 10 minutes). Call **POST /api/v1/auth/refresh** wi
 ## Headers
 
 - \`Authorization: Bearer <accessToken>\` — every protected route
-- \`x-tenant-id\` — every Tenant route
+- \`x-tenant-id\` — every POST /api/v1/tenant call
 - \`x-branch-id\` — optional branch scope
 - \`x-csrf-token\` — refresh and logout
-- \`Idempotency-Key\` — required on tenant onboarding, branch create, role create, and membership invite
+- \`Idempotency-Key\` — required when \`method\` is \`onboardTenant\`, \`createBranch\`, \`createRole\`, or \`inviteMembership\`
 
 After repeated failed logins, send \`turnstileToken: "dev-pass"\` in local development.
 `.trim();
@@ -247,17 +247,17 @@ export function generateOpenApiDocument() {
       {
         name: 'Platform',
         description:
-          'Superadmin routes. Login, paste the Bearer token, then call these endpoints. Business admin tokens cannot use this group.',
+          'Superadmin actions. Login, paste the Bearer token, then POST /api/v1/platform with a method field. Business admin tokens cannot use this group.',
       },
       {
         name: 'Tenant',
         description:
-          'Business admin routes. Login as the tenant owner, paste the Bearer token, then send x-tenant-id from GET /api/v1/session/bootstrap.',
+          'Business admin actions. Login as the tenant owner, paste the Bearer token, send x-tenant-id, then POST /api/v1/tenant with a method field.',
       },
       {
         name: 'Reliability',
         description:
-          'Audit history for platform and tenant writes. Command routes that create durable resources require Idempotency-Key.',
+          'Audit history is read with method listAuditLogs on POST /api/v1/platform or POST /api/v1/tenant. Create methods require Idempotency-Key.',
       },
     ],
   });

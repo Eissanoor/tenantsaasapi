@@ -25,58 +25,78 @@ const bodies = {
     tenantId: objectId,
     branchId: objectId.optional(),
   }),
-  '/api/v1/platform/admins': z.object({
+  '/api/v1/platform': z.object({
+    method: z.enum([
+      'listBusinessTypes',
+      'createBusinessType',
+      'listModules',
+      'createModule',
+      'listTenants',
+      'onboardTenant',
+      'suspendTenant',
+      'createAdmin',
+      'listAuditLogs',
+    ]),
     name: z.string().optional(),
-    email: z.string().email(),
-    password: z.string(),
-  }),
-  '/api/v1/platform/business-types': z.object({
-    name: z.string(),
-    code: z.string(),
+    code: z.string().optional(),
+    slug: z.string().optional(),
+    email: z.string().email().optional(),
+    password: z.string().optional(),
     description: z.string().optional(),
+    businessTypeId: objectId.optional(),
+    tenantId: objectId.optional(),
     defaultModuleIds: z.array(objectId).optional(),
-  }),
-  '/api/v1/platform/modules': z.object({
-    name: z.string(),
-    code: z.string(),
+    moduleIds: z.array(objectId).optional(),
     permissions: z.array(z.string()).optional(),
     dependencyIds: z.array(objectId).optional(),
+    owner: z
+      .object({
+        name: z.string(),
+        email: z.string().email(),
+        phone: z.string().optional(),
+      })
+      .optional(),
+    limit: z.number().optional(),
+    cursor: z.string().optional(),
+    search: z.string().optional(),
+    sort: z.string().optional(),
+    status: z.string().optional(),
   }),
-  '/api/v1/platform/tenants': z.object({
-    name: z.string(),
-    code: z.string(),
-    slug: z.string(),
-    businessTypeId: objectId,
-    moduleIds: z.array(objectId).optional(),
-    owner: z.object({
-      name: z.string(),
-      email: z.string().email(),
-      phone: z.string().optional(),
-    }),
-  }),
-  '/api/v1/branches': z.object({
-    name: z.string(),
-    code: z.string(),
+  '/api/v1/tenant': z.object({
+    method: z.enum([
+      'listBranches',
+      'getBranch',
+      'createBranch',
+      'updateBranch',
+      'listRoles',
+      'createRole',
+      'updateRole',
+      'listMemberships',
+      'inviteMembership',
+      'updateMembership',
+      'getSettings',
+      'updateSettings',
+      'listAuditLogs',
+    ]),
+    id: objectId.optional(),
+    name: z.string().optional(),
+    code: z.string().optional(),
     address: z.string().optional(),
     phone: z.string().optional(),
-  }),
-  '/api/v1/roles': z.object({
-    name: z.string(),
-    code: z.string(),
-    permissions: z.array(z.string()),
-  }),
-  '/api/v1/memberships': z.object({
-    email: z.string().email(),
-    name: z.string().optional(),
-    roleId: objectId,
+    email: z.string().email().optional(),
+    roleId: objectId.optional(),
+    permissions: z.array(z.string()).optional(),
     allBranches: z.boolean().optional(),
     branchIds: z.array(objectId).optional(),
-  }),
-  '/api/v1/settings': z.object({
     currency: z.string().optional(),
     timezone: z.string().optional(),
     language: z.string().optional(),
     version: z.number().optional(),
+    status: z.string().optional(),
+    limit: z.number().optional(),
+    cursor: z.string().optional(),
+    search: z.string().optional(),
+    sort: z.string().optional(),
   }),
 };
 
@@ -98,20 +118,11 @@ const bodyExamples = {
     otp: '482193',
     password: 'NewOwnerPass123!',
   },
-  '/api/v1/platform/admins': {
-    name: 'Second Superadmin',
-    email: 'second-admin@example.com',
-    password: 'at-least-10-characters',
+  '/api/v1/platform': {
+    method: 'listTenants',
   },
-  '/api/v1/platform/tenants': {
-    name: 'City Battery Shop',
-    code: 'city-battery',
-    slug: 'city-battery',
-    businessTypeId: '64b0f0f0f0f0f0f0f0f0f0f0',
-    owner: {
-      name: 'Business Owner',
-      email: 'owner@example.com',
-    },
+  '/api/v1/tenant': {
+    method: 'listBranches',
   },
 };
 
@@ -120,7 +131,7 @@ const tenantHeader = {
   in: 'header',
   required: true,
   schema: { type: 'string', example: '64b0f0f0f0f0f0f0f0f0f0f0' },
-  description: 'Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on every Tenant route.',
+  description: 'Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on POST /api/v1/tenant.',
 };
 
 const branchHeader = {
@@ -142,45 +153,11 @@ const csrfHeader = {
 const idempotencyHeader = {
   name: 'Idempotency-Key',
   in: 'header',
-  required: true,
+  required: false,
   schema: { type: 'string', example: 'onboard-city-battery-01' },
   description:
-    'Required on create commands. The same key and request body replay the original result. The same key with a different body returns 409.',
+    'Required when method is onboardTenant, createBranch, createRole, or inviteMembership. The same key and request body replay the original result. The same key with a different body returns 409.',
 };
-
-const listQuery = [
-  {
-    name: 'limit',
-    in: 'query',
-    required: false,
-    schema: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
-  },
-  {
-    name: 'sort',
-    in: 'query',
-    required: false,
-    schema: { type: 'string' },
-    description: 'Allowlisted sort field. Prefix with - for descending.',
-  },
-  {
-    name: 'cursor',
-    in: 'query',
-    required: false,
-    schema: { type: 'string' },
-  },
-  {
-    name: 'search',
-    in: 'query',
-    required: false,
-    schema: { type: 'string' },
-  },
-  {
-    name: 'status',
-    in: 'query',
-    required: false,
-    schema: { type: 'string' },
-  },
-];
 
 function pathParams(path) {
   const names = [...path.matchAll(/\{([^}]+)\}/g)].map((match) => match[1]);
@@ -194,11 +171,7 @@ function pathParams(path) {
     required: true,
     schema: { type: 'string' },
     description:
-      name === 'sessionId'
-        ? 'Session id from GET /api/v1/auth/sessions.'
-        : name === 'tenantId'
-          ? 'Tenant id from GET /api/v1/platform/tenants.'
-          : 'Resource id.',
+      name === 'sessionId' ? 'Session id from GET /api/v1/auth/sessions.' : 'Resource id.',
   }));
 }
 
@@ -214,7 +187,7 @@ Both administrator types use this same login route.
 **Superadmin**
 1. Send \`PLATFORM_ADMIN_EMAIL\` and \`PLATFORM_ADMIN_PASSWORD\` from \`.env\`.
 2. A successful login returns \`accessToken\`, \`csrfToken\`, and \`platformAdmin: true\`.
-3. Paste \`accessToken\` into Scalar Authentication, then call GET /api/v1/platform/tenants.
+3. Paste \`accessToken\` into Scalar Authentication, then call POST /api/v1/platform with \`{ "method": "listTenants" }\`.
 
 **Business admin (tenant owner)**
 1. The owner must already have accepted the invitation from POST /api/v1/auth/invitations/accept.
@@ -293,7 +266,7 @@ After repeated failures, include \`turnstileToken: "dev-pass"\` in local develop
     description: `
 Business admin first-time setup.
 
-1. Superadmin onboards a tenant with POST /api/v1/platform/tenants.
+1. Superadmin onboards a tenant with POST /api/v1/platform and \`method: "onboardTenant"\`.
 2. In development, copy \`invitationToken\` from that response.
 3. Send the token, the owner name, and a password of at least 10 characters.
 4. Then login with POST /api/v1/auth/login using the owner email and that password.
@@ -379,7 +352,7 @@ Call this after pasting a Bearer token.
 
 **Superadmin:** \`platformAdmin\` is an object with platform permissions. \`workspaces\` is empty unless that user also belongs to a tenant.
 
-**Business admin:** \`platformAdmin\` is \`null\`. Copy \`activeTenant.id\` or \`workspaces[0].id\` and send it as header \`x-tenant-id\` on Tenant routes. Optional header \`x-tenant-id\` on this route selects a workspace when the user belongs to more than one business.
+**Business admin:** \`platformAdmin\` is \`null\`. Copy \`activeTenant.id\` or \`workspaces[0].id\` and send it as header \`x-tenant-id\` on POST /api/v1/tenant. Optional header \`x-tenant-id\` on this route selects a workspace when the user belongs to more than one business.
     `.trim(),
     auth: true,
     optionalTenant: true,
@@ -395,261 +368,52 @@ Call this after pasting a Bearer token.
   },
   {
     method: 'post',
-    path: '/api/v1/platform/admins',
+    path: '/api/v1/platform',
     tag: 'Platform',
-    summary: 'Create another superadmin',
+    summary: 'Run a superadmin action',
     description: `
-Superadmin only.
+Superadmin only. One endpoint for every platform action. Send the Bearer token and a JSON body with \`method\`.
 
-1. Login as an existing superadmin and paste the Bearer token.
-2. Send the new admin name, email, and a password of at least 10 characters.
-3. The new superadmin can then login with POST /api/v1/auth/login using that email and password.
+**Methods**
+- \`listBusinessTypes\`, \`listModules\`, \`listTenants\`, \`listAuditLogs\` — optional \`limit\`, \`cursor\`, \`search\`, \`sort\`, \`status\`
+- \`createBusinessType\` — \`name\`, \`code\`, optional \`description\`, \`defaultModuleIds\`
+- \`createModule\` — \`name\`, \`code\`, optional \`permissions\`, \`dependencyIds\`
+- \`onboardTenant\` — \`name\`, \`code\`, \`slug\`, \`businessTypeId\`, \`owner\`; requires \`Idempotency-Key\`
+- \`suspendTenant\` — \`tenantId\`
+- \`createAdmin\` — \`email\`, \`password\`, optional \`name\`
+
+Example: \`{ "method": "listTenants" }\`
     `.trim(),
     auth: true,
-    created: true,
-    successExample: {
-      success: true,
-      data: {
-        id: '64b0f0f0f0f0f0f0f0f0f0f3',
-        userId: '64b0f0f0f0f0f0f0f0f0f0f4',
-        name: 'Second Superadmin',
-        email: 'second-admin@example.com',
-        status: 'active',
-      },
-      requestId: 'req-example',
-    },
-  },
-  {
-    method: 'get',
-    path: '/api/v1/platform/business-types',
-    tag: 'Platform',
-    summary: 'List business types',
-    description: 'Superadmin only. Login and paste the Bearer token. Copy a business type `id` for tenant onboarding.',
-    auth: true,
-    list: true,
+    gateway: true,
+    idempotency: true,
   },
   {
     method: 'post',
-    path: '/api/v1/platform/business-types',
-    tag: 'Platform',
-    summary: 'Create a business type',
-    description: 'Superadmin only. Create this after catalogue modules exist if you want `defaultModuleIds`.',
-    auth: true,
-    created: true,
-  },
-  {
-    method: 'get',
-    path: '/api/v1/platform/modules',
-    tag: 'Platform',
-    summary: 'List catalogue modules',
-    description: 'Superadmin only. Use module ids when creating a business type or onboarding a tenant.',
-    auth: true,
-    list: true,
-  },
-  {
-    method: 'post',
-    path: '/api/v1/platform/modules',
-    tag: 'Platform',
-    summary: 'Create a catalogue module',
-    description: 'Superadmin only. `npm run db:seed` already creates Sales, Inventory, and Accounts for local development.',
-    auth: true,
-    created: true,
-  },
-  {
-    method: 'get',
-    path: '/api/v1/platform/tenants',
-    tag: 'Platform',
-    summary: 'List tenants',
-    description: 'Superadmin only. Use this after login to confirm the Bearer token works. Results are paginated in `meta`.',
-    auth: true,
-    list: true,
-  },
-  {
-    method: 'post',
-    path: '/api/v1/platform/tenants',
-    tag: 'Platform',
-    summary: 'Onboard a tenant and invite the business admin',
+    path: '/api/v1/tenant',
+    tag: 'Tenant',
+    summary: 'Run a business admin action',
     description: `
-Superadmin only.
+Business admin and staff use this one endpoint. Send the Bearer token, header \`x-tenant-id\`, and a JSON body with \`method\`.
 
-1. Paste the superadmin Bearer token.
-2. Send header \`Idempotency-Key\` plus the business name, code, slug, \`businessTypeId\`, and owner name/email.
-3. In development, copy \`invitationToken\` from the response.
-4. The owner accepts that token at POST /api/v1/auth/invitations/accept, then logs in as business admin.
-5. Repeating the same key and body returns the original tenant instead of creating another one.
+**Methods**
+- \`listBranches\`, \`listRoles\`, \`listMemberships\`, \`listAuditLogs\` — optional \`limit\`, \`cursor\`, \`search\`, \`sort\`, \`status\`
+- \`getBranch\` — \`id\`
+- \`createBranch\` — \`name\`, \`code\`; requires \`Idempotency-Key\`
+- \`updateBranch\` — \`id\` plus fields to change
+- \`createRole\` — \`name\`, \`code\`, \`permissions\`; requires \`Idempotency-Key\`
+- \`updateRole\` — \`id\` plus fields to change
+- \`inviteMembership\` — \`email\`, \`roleId\`; requires \`Idempotency-Key\`
+- \`updateMembership\` — \`id\` plus fields to change
+- \`getSettings\`
+- \`updateSettings\` — settings fields and optional \`version\`
+
+Example: \`{ "method": "listBranches" }\`
     `.trim(),
     auth: true,
-    created: true,
+    tenant: true,
+    gateway: true,
     idempotency: true,
-    successExample: {
-      success: true,
-      data: {
-        tenant: {
-          id: '64b0f0f0f0f0f0f0f0f0f0f0',
-          name: 'City Battery Shop',
-          code: 'city-battery',
-          slug: 'city-battery',
-          status: 'active',
-        },
-        branch: {
-          id: '64b0f0f0f0f0f0f0f0f0f0f1',
-          name: 'Main Branch',
-          code: 'main',
-        },
-        owner: {
-          id: '64b0f0f0f0f0f0f0f0f0f0f2',
-          email: 'owner@example.com',
-        },
-        invitationToken: 'invitation-token-from-onboard-response',
-      },
-      requestId: 'req-example',
-    },
-  },
-  {
-    method: 'post',
-    path: '/api/v1/platform/tenants/{tenantId}/suspend',
-    tag: 'Platform',
-    summary: 'Suspend a tenant',
-    description: 'Superadmin only. Suspended tenants cannot be used by the business admin.',
-    auth: true,
-  },
-  {
-    method: 'get',
-    path: '/api/v1/platform/audit-logs',
-    tag: 'Reliability',
-    summary: 'List platform audit logs',
-    description: 'Superadmin only. Audit records are append-only and cannot be edited through ordinary APIs.',
-    auth: true,
-    list: true,
-  },
-  {
-    method: 'get',
-    path: '/api/v1/branches',
-    tag: 'Tenant',
-    summary: 'List authorized branches',
-    description: 'Business admin. Send Bearer token and `x-tenant-id` from bootstrap. Results stay in `data` as an array; pagination is in `meta`.',
-    auth: true,
-    tenant: true,
-    list: true,
-  },
-  {
-    method: 'get',
-    path: '/api/v1/branches/{id}',
-    tag: 'Tenant',
-    summary: 'Get an authorized branch',
-    description: 'Business admin. Send Bearer token and `x-tenant-id`.',
-    auth: true,
-    tenant: true,
-  },
-  {
-    method: 'post',
-    path: '/api/v1/branches',
-    tag: 'Tenant',
-    summary: 'Create a branch',
-    description: 'Business admin with `branches.manage`. Send Bearer token, `x-tenant-id`, and `Idempotency-Key`.',
-    auth: true,
-    tenant: true,
-    created: true,
-    idempotency: true,
-  },
-  {
-    method: 'patch',
-    path: '/api/v1/branches/{id}',
-    tag: 'Tenant',
-    summary: 'Update a branch',
-    description: 'Business admin with `branches.manage`. Send Bearer token and `x-tenant-id`.',
-    auth: true,
-    tenant: true,
-  },
-  {
-    method: 'get',
-    path: '/api/v1/roles',
-    tag: 'Tenant',
-    summary: 'List tenant roles',
-    description: 'Business admin with `roles.manage`. Send Bearer token and `x-tenant-id`.',
-    auth: true,
-    tenant: true,
-    list: true,
-  },
-  {
-    method: 'post',
-    path: '/api/v1/roles',
-    tag: 'Tenant',
-    summary: 'Create a tenant role',
-    description: 'Business admin with `roles.manage`. Send Bearer token, `x-tenant-id`, and `Idempotency-Key`.',
-    auth: true,
-    tenant: true,
-    created: true,
-    idempotency: true,
-  },
-  {
-    method: 'patch',
-    path: '/api/v1/roles/{id}',
-    tag: 'Tenant',
-    summary: 'Update a tenant role',
-    description: 'Business admin with `roles.manage`. Send Bearer token and `x-tenant-id`.',
-    auth: true,
-    tenant: true,
-  },
-  {
-    method: 'get',
-    path: '/api/v1/memberships',
-    tag: 'Tenant',
-    summary: 'List tenant memberships',
-    description: 'Business admin with `memberships.manage`. Send Bearer token and `x-tenant-id`.',
-    auth: true,
-    tenant: true,
-    list: true,
-  },
-  {
-    method: 'post',
-    path: '/api/v1/memberships',
-    tag: 'Tenant',
-    summary: 'Invite a tenant member',
-    description:
-      'Business admin with `users.invite`. Send Bearer token, `x-tenant-id`, and `Idempotency-Key`. In development the response may include an invitation token for the new member.',
-    auth: true,
-    tenant: true,
-    created: true,
-    idempotency: true,
-  },
-  {
-    method: 'patch',
-    path: '/api/v1/memberships/{id}',
-    tag: 'Tenant',
-    summary: 'Update a tenant membership',
-    description: 'Business admin with `memberships.manage`. Send Bearer token and `x-tenant-id`.',
-    auth: true,
-    tenant: true,
-  },
-  {
-    method: 'get',
-    path: '/api/v1/audit-logs',
-    tag: 'Reliability',
-    summary: 'List tenant audit logs',
-    description:
-      'Business admin with `settings.update`. Send Bearer token and `x-tenant-id`. Audit records cannot be updated or deleted.',
-    auth: true,
-    tenant: true,
-    list: true,
-  },
-  {
-    method: 'get',
-    path: '/api/v1/settings',
-    tag: 'Tenant',
-    summary: 'Get tenant settings',
-    description: 'Business admin. Send Bearer token and `x-tenant-id`.',
-    auth: true,
-    tenant: true,
-  },
-  {
-    method: 'patch',
-    path: '/api/v1/settings',
-    tag: 'Tenant',
-    summary: 'Update tenant settings',
-    description: 'Business admin with `settings.update`. Send Bearer token and `x-tenant-id`.',
-    auth: true,
-    tenant: true,
   },
 ];
 
@@ -687,7 +451,6 @@ export function registerPhase2Paths(registry, { successEnvelope, errorEnvelope }
         : []),
       ...(route.csrf ? [csrfHeader] : []),
       ...(route.idempotency ? [idempotencyHeader] : []),
-      ...(route.list ? listQuery : []),
     ];
 
     const successStatus = route.created ? 201 : 200;
@@ -721,6 +484,7 @@ export function registerPhase2Paths(registry, { successEnvelope, errorEnvelope }
           route.successExample,
           route.extraSuccessExamples,
         ),
+        ...(route.gateway ? { 201: json(successEnvelope, 'Created') } : {}),
         ...errors,
       },
     });

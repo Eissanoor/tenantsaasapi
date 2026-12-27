@@ -93,15 +93,21 @@ describe('phase 2 identity and tenant isolation', () => {
 
   it('lets the platform admin onboard two isolated tenants', async () => {
     const moduleResponse = await request(runtime.app)
-      .post('/api/v1/platform/modules')
+      .post('/api/v1/platform')
       .set('Authorization', `Bearer ${platformAuth.accessToken}`)
-      .send({ name: 'Sales', code: 'sales', permissions: ['sales.read', 'sales.create'] });
+      .send({
+        method: 'createModule',
+        name: 'Sales',
+        code: 'sales',
+        permissions: ['sales.read', 'sales.create'],
+      });
     expect(moduleResponse.status).toBe(201);
 
     const typeResponse = await request(runtime.app)
-      .post('/api/v1/platform/business-types')
+      .post('/api/v1/platform')
       .set('Authorization', `Bearer ${platformAuth.accessToken}`)
       .send({
+        method: 'createBusinessType',
         name: 'Battery Shop',
         code: 'battery-shop',
         defaultModuleIds: [moduleResponse.body.data.id],
@@ -109,10 +115,11 @@ describe('phase 2 identity and tenant isolation', () => {
     expect(typeResponse.status).toBe(201);
 
     const onboardA = await request(runtime.app)
-      .post('/api/v1/platform/tenants')
+      .post('/api/v1/platform')
       .set('Authorization', `Bearer ${platformAuth.accessToken}`)
       .set('Idempotency-Key', 'onboard-tenant-a')
       .send({
+        method: 'onboardTenant',
         name: 'Tenant A',
         code: 'tenant-a',
         slug: 'tenant-a',
@@ -124,10 +131,11 @@ describe('phase 2 identity and tenant isolation', () => {
     tenantA = onboardA.body.data;
 
     const onboardB = await request(runtime.app)
-      .post('/api/v1/platform/tenants')
+      .post('/api/v1/platform')
       .set('Authorization', `Bearer ${platformAuth.accessToken}`)
       .set('Idempotency-Key', 'onboard-tenant-b')
       .send({
+        method: 'onboardTenant',
         name: 'Tenant B',
         code: 'tenant-b',
         slug: 'tenant-b',
@@ -169,32 +177,35 @@ describe('phase 2 identity and tenant isolation', () => {
     expect(bootstrap.body.data.permissions).toContain('users.invite');
 
     const foreign = await request(runtime.app)
-      .get('/api/v1/memberships')
+      .post('/api/v1/tenant')
       .set('Authorization', `Bearer ${ownerA.accessToken}`)
-      .set('x-tenant-id', tenantB.tenant.id);
+      .set('x-tenant-id', tenantB.tenant.id)
+      .send({ method: 'listMemberships' });
     expect(foreign.status).toBe(404);
 
     const extraBranch = await request(runtime.app)
-      .post('/api/v1/branches')
+      .post('/api/v1/tenant')
       .set('Authorization', `Bearer ${ownerA.accessToken}`)
       .set('x-tenant-id', tenantA.tenant.id)
       .set('Idempotency-Key', 'branch-a2-create')
-      .send({ name: 'Branch A2', code: 'a2' });
+      .send({ method: 'createBranch', name: 'Branch A2', code: 'a2' });
     expect(extraBranch.status).toBe(201);
     branchA2 = extraBranch.body.data;
 
     const roles = await request(runtime.app)
-      .get('/api/v1/roles')
+      .post('/api/v1/tenant')
       .set('Authorization', `Bearer ${ownerA.accessToken}`)
-      .set('x-tenant-id', tenantA.tenant.id);
+      .set('x-tenant-id', tenantA.tenant.id)
+      .send({ method: 'listRoles' });
     const cashierRole = roles.body.data.find((role) => role.code === 'cashier');
 
     const invite = await request(runtime.app)
-      .post('/api/v1/memberships')
+      .post('/api/v1/tenant')
       .set('Authorization', `Bearer ${ownerA.accessToken}`)
       .set('x-tenant-id', tenantA.tenant.id)
       .set('Idempotency-Key', 'invite-cashier-a')
       .send({
+        method: 'inviteMembership',
         email: CASHIER_EMAIL,
         name: 'Cashier A',
         roleId: cashierRole.id,
@@ -218,27 +229,31 @@ describe('phase 2 identity and tenant isolation', () => {
     cashierA = login.body.data;
 
     const roles = await request(runtime.app)
-      .post('/api/v1/roles')
+      .post('/api/v1/tenant')
       .set('Authorization', `Bearer ${cashierA.accessToken}`)
       .set('x-tenant-id', tenantA.tenant.id)
-      .send({ name: 'Hacker', code: 'hacker', permissions: ['roles.manage'] });
+      .set('Idempotency-Key', 'cashier-role-create')
+      .send({ method: 'createRole', name: 'Hacker', code: 'hacker', permissions: ['roles.manage'] });
     expect(roles.status).toBe(403);
 
     const platform = await request(runtime.app)
-      .get('/api/v1/platform/tenants')
-      .set('Authorization', `Bearer ${cashierA.accessToken}`);
+      .post('/api/v1/platform')
+      .set('Authorization', `Bearer ${cashierA.accessToken}`)
+      .send({ method: 'listTenants' });
     expect(platform.status).toBe(403);
 
     const hiddenBranch = await request(runtime.app)
-      .get(`/api/v1/branches/${branchA2.id}`)
+      .post('/api/v1/tenant')
       .set('Authorization', `Bearer ${cashierA.accessToken}`)
-      .set('x-tenant-id', tenantA.tenant.id);
+      .set('x-tenant-id', tenantA.tenant.id)
+      .send({ method: 'getBranch', id: branchA2.id });
     expect(hiddenBranch.status).toBe(404);
 
     const allowedBranch = await request(runtime.app)
-      .get(`/api/v1/branches/${tenantA.branch.id}`)
+      .post('/api/v1/tenant')
       .set('Authorization', `Bearer ${cashierA.accessToken}`)
-      .set('x-tenant-id', tenantA.tenant.id);
+      .set('x-tenant-id', tenantA.tenant.id)
+      .send({ method: 'getBranch', id: tenantA.branch.id });
     expect(allowedBranch.status).toBe(200);
   });
 
@@ -339,22 +354,25 @@ describe('phase 2 identity and tenant isolation', () => {
     expect(loginB.status).toBe(200);
 
     const suspend = await request(runtime.app)
-      .post(`/api/v1/platform/tenants/${tenantB.tenant.id}/suspend`)
-      .set('Authorization', `Bearer ${platformAuth.accessToken}`);
+      .post('/api/v1/platform')
+      .set('Authorization', `Bearer ${platformAuth.accessToken}`)
+      .send({ method: 'suspendTenant', tenantId: tenantB.tenant.id });
     expect(suspend.status).toBe(200);
 
     const suspendedAccess = await request(runtime.app)
-      .get('/api/v1/branches')
+      .post('/api/v1/tenant')
       .set('Authorization', `Bearer ${loginB.body.data.accessToken}`)
-      .set('x-tenant-id', tenantB.tenant.id);
+      .set('x-tenant-id', tenantB.tenant.id)
+      .send({ method: 'listBranches' });
     expect(suspendedAccess.status).toBe(404);
   });
 
   it('lets a superadmin create another superadmin who can log in', async () => {
     const created = await request(runtime.app)
-      .post('/api/v1/platform/admins')
+      .post('/api/v1/platform')
       .set('Authorization', `Bearer ${platformAuth.accessToken}`)
       .send({
+        method: 'createAdmin',
         name: 'Second Admin',
         email: 'second-admin@tenantsaas.test',
         password: 'SecondAdminPass123!',
@@ -378,9 +396,11 @@ describe('phase 2 identity and tenant isolation', () => {
     expect(login.status).toBe(200);
 
     const platform = await request(runtime.app)
-      .post('/api/v1/platform/tenants')
+      .post('/api/v1/platform')
       .set('Authorization', `Bearer ${login.body.data.accessToken}`)
+      .set('Idempotency-Key', 'owner-cannot-onboard')
       .send({
+        method: 'onboardTenant',
         name: 'Nope',
         code: 'nope',
         slug: 'nope',

@@ -3,7 +3,7 @@
   "info": {
     "title": "tenantSaaS Backend API",
     "version": "0.3.0",
-    "description": "Open this page at `/docs` to try every route.\n\nThere is **no public signup**. Superadmin and business admin both start at `POST /api/v1/auth/login`. The account type decides the next step.\n\n## Superadmin login (platform admin)\n\nThe superadmin manages the whole platform: catalogue modules, business types, and tenant onboarding. Platform routes live under `/api/v1/platform/*`.\n\n### Create the first superadmin\n\n1. Set `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` in `.env`.\n2. Run `npm run seed:platform-admin`.\n3. Use that same email and password in Scalar. There is no default production password.\n\n### Superadmin login\n\n1. Open **Auth → POST /api/v1/auth/login**.\n2. Send `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` from `.env`.\n3. A successful login returns `accessToken`, `csrfToken`, and `platformAdmin: true`.\n4. Copy `data.accessToken`. In Scalar, open **Authentication**, choose **Bearer**, and paste the token.\n5. Call **GET /api/v1/platform/tenants**. Superadmin routes need the Bearer token only.\n\n### Create another superadmin\n\n1. Complete superadmin login and paste the Bearer token.\n2. Call **POST /api/v1/platform/admins** with the new name, email, and a password of at least 10 characters.\n3. The new superadmin logs in with **POST /api/v1/auth/login** using that email and password.\n\n## Business admin login (tenant owner)\n\nThe business admin manages one business: branches, roles, staff, and settings. Tenant routes need `Authorization: Bearer <accessToken>` and header `x-tenant-id`.\n\nA business admin account is created by the superadmin. The owner then accepts the invitation and signs in.\n\n### Create the business admin\n\n1. Complete superadmin login and paste the superadmin `accessToken` into Scalar Authentication.\n2. `POST /api/v1/platform/modules` if the catalogue is empty.\n3. `POST /api/v1/platform/business-types` and copy the returned business type `id`.\n4. `POST /api/v1/platform/tenants` with the business name and the owner name/email.\n5. In development, the onboard response includes `invitationToken`. Copy it.\n\n### Activate and sign in as business admin\n\n1. Open **POST /api/v1/auth/invitations/accept**.\n2. Send `{ \"token\": \"<invitationToken>\", \"name\": \"<owner name>\", \"password\": \"<at least 10 characters>\" }`.\n3. Open **POST /api/v1/auth/login** with the owner email and the password you just set.\n4. Business admin login returns `accessToken` immediately. Paste that token into Scalar Authentication.\n5. Call **GET /api/v1/session/bootstrap**. Copy `data.activeTenant.id` or `data.workspaces[0].id`.\n6. For tenant routes such as **GET /api/v1/branches**, add header `x-tenant-id: <tenant id>`. `x-branch-id` is optional.\n\nA business admin token can call tenant routes for that business. Platform routes require a superadmin token.\n\n## Password reset\n\n1. Open **POST /api/v1/auth/password/reset** and send the account email.\n2. The API checks that the email exists, then sends a 6-digit OTP.\n3. Open **POST /api/v1/auth/password/reset/confirm** with `email`, `otp`, and the new `password`.\n4. Sign in with the new password.\n\n## Using the token in Scalar\n\nAfter login, copy `data.accessToken`. Open the Authentication panel, select Bearer, paste the token, then Test Request on a protected route.\n\nAccess tokens expire (default 10 minutes). Call **POST /api/v1/auth/refresh** with the `refresh_token` cookie and header `x-csrf-token` set to `data.csrfToken` from the completed login.\n\n## Headers\n\n- `Authorization: Bearer <accessToken>` — every protected route\n- `x-tenant-id` — every Tenant route\n- `x-branch-id` — optional branch scope\n- `x-csrf-token` — refresh and logout\n- `Idempotency-Key` — required on tenant onboarding, branch create, role create, and membership invite\n\nAfter repeated failed logins, send `turnstileToken: \"dev-pass\"` in local development."
+    "description": "Open this page at `/docs` to try every route.\n\nThere is **no public signup**. Superadmin and business admin both start at `POST /api/v1/auth/login`. The account type decides the next step.\n\n## Superadmin login (platform admin)\n\nThe superadmin manages the whole platform: catalogue modules, business types, and tenant onboarding. All platform actions use one endpoint: `POST /api/v1/platform` with a `method` field.\n\n### Create the first superadmin\n\n1. Set `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` in `.env`.\n2. Run `npm run seed:platform-admin`.\n3. Use that same email and password in Scalar. There is no default production password.\n\n### Superadmin login\n\n1. Open **Auth → POST /api/v1/auth/login**.\n2. Send `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` from `.env`.\n3. A successful login returns `accessToken`, `csrfToken`, and `platformAdmin: true`.\n4. Copy `data.accessToken`. In Scalar, open **Authentication**, choose **Bearer**, and paste the token.\n5. Call **POST /api/v1/platform** with `{ \"method\": \"listTenants\" }`. Superadmin actions need the Bearer token only.\n\n### Create another superadmin\n\n1. Complete superadmin login and paste the Bearer token.\n2. Call **POST /api/v1/platform** with `{ \"method\": \"createAdmin\", \"name\": \"...\", \"email\": \"...\", \"password\": \"...\" }`.\n3. The new superadmin logs in with **POST /api/v1/auth/login** using that email and password.\n\n## Business admin login (tenant owner)\n\nThe business admin manages one business: branches, roles, staff, and settings. All tenant actions use one endpoint: `POST /api/v1/tenant` with a `method` field, `Authorization: Bearer <accessToken>`, and header `x-tenant-id`.\n\nA business admin account is created by the superadmin. The owner then accepts the invitation and signs in.\n\n### Create the business admin\n\n1. Complete superadmin login and paste the superadmin `accessToken` into Scalar Authentication.\n2. `POST /api/v1/platform` with `{ \"method\": \"listModules\" }` if you need catalogue ids.\n3. `POST /api/v1/platform` with `{ \"method\": \"createBusinessType\", ... }` and copy the returned business type `id`.\n4. `POST /api/v1/platform` with `{ \"method\": \"onboardTenant\", ... }`, the business name, and the owner name/email. Send `Idempotency-Key`.\n5. In development, the onboard response includes `invitationToken`. Copy it.\n\n### Activate and sign in as business admin\n\n1. Open **POST /api/v1/auth/invitations/accept**.\n2. Send `{ \"token\": \"<invitationToken>\", \"name\": \"<owner name>\", \"password\": \"<at least 10 characters>\" }`.\n3. Open **POST /api/v1/auth/login** with the owner email and the password you just set.\n4. Business admin login returns `accessToken` immediately. Paste that token into Scalar Authentication.\n5. Call **GET /api/v1/session/bootstrap**. Copy `data.activeTenant.id` or `data.workspaces[0].id`.\n6. For tenant actions such as `{ \"method\": \"listBranches\" }`, call **POST /api/v1/tenant** and add header `x-tenant-id: <tenant id>`. `x-branch-id` is optional.\n\nA business admin token can call tenant routes for that business. Platform routes require a superadmin token.\n\n## Password reset\n\n1. Open **POST /api/v1/auth/password/reset** and send the account email.\n2. The API checks that the email exists, then sends a 6-digit OTP.\n3. Open **POST /api/v1/auth/password/reset/confirm** with `email`, `otp`, and the new `password`.\n4. Sign in with the new password.\n\n## Using the token in Scalar\n\nAfter login, copy `data.accessToken`. Open the Authentication panel, select Bearer, paste the token, then Test Request on a protected route.\n\nAccess tokens expire (default 10 minutes). Call **POST /api/v1/auth/refresh** with the `refresh_token` cookie and header `x-csrf-token` set to `data.csrfToken` from the completed login.\n\n## Headers\n\n- `Authorization: Bearer <accessToken>` — every protected route\n- `x-tenant-id` — every POST /api/v1/tenant call\n- `x-branch-id` — optional branch scope\n- `x-csrf-token` — refresh and logout\n- `Idempotency-Key` — required when `method` is `onboardTenant`, `createBranch`, `createRole`, or `inviteMembership`\n\nAfter repeated failed logins, send `turnstileToken: \"dev-pass\"` in local development."
   },
   "servers": [
     {
@@ -25,15 +25,15 @@
     },
     {
       "name": "Platform",
-      "description": "Superadmin routes. Login, paste the Bearer token, then call these endpoints. Business admin tokens cannot use this group."
+      "description": "Superadmin actions. Login, paste the Bearer token, then POST /api/v1/platform with a method field. Business admin tokens cannot use this group."
     },
     {
       "name": "Tenant",
-      "description": "Business admin routes. Login as the tenant owner, paste the Bearer token, then send x-tenant-id from GET /api/v1/session/bootstrap."
+      "description": "Business admin actions. Login as the tenant owner, paste the Bearer token, send x-tenant-id, then POST /api/v1/tenant with a method field."
     },
     {
       "name": "Reliability",
-      "description": "Audit history for platform and tenant writes. Command routes that create durable resources require Idempotency-Key."
+      "description": "Audit history is read with method listAuditLogs on POST /api/v1/platform or POST /api/v1/tenant. Create methods require Idempotency-Key."
     }
   ],
   "components": {
@@ -245,7 +245,7 @@
           "Auth"
         ],
         "summary": "Login as superadmin or business admin",
-        "description": "Both administrator types use this same login route.\n\n**Superadmin**\n1. Send `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` from `.env`.\n2. A successful login returns `accessToken`, `csrfToken`, and `platformAdmin: true`.\n3. Paste `accessToken` into Scalar Authentication, then call GET /api/v1/platform/tenants.\n\n**Business admin (tenant owner)**\n1. The owner must already have accepted the invitation from POST /api/v1/auth/invitations/accept.\n2. Send the owner email and the password chosen during invitation accept.\n3. A successful business admin login returns `accessToken`, `csrfToken`, and `platformAdmin: false`.\n4. Paste `accessToken` into Scalar Authentication, then call GET /api/v1/session/bootstrap.\n\nAfter repeated failures, include `turnstileToken: \"dev-pass\"` in local development.",
+        "description": "Both administrator types use this same login route.\n\n**Superadmin**\n1. Send `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` from `.env`.\n2. A successful login returns `accessToken`, `csrfToken`, and `platformAdmin: true`.\n3. Paste `accessToken` into Scalar Authentication, then call POST /api/v1/platform with `{ \"method\": \"listTenants\" }`.\n\n**Business admin (tenant owner)**\n1. The owner must already have accepted the invitation from POST /api/v1/auth/invitations/accept.\n2. Send the owner email and the password chosen during invitation accept.\n3. A successful business admin login returns `accessToken`, `csrfToken`, and `platformAdmin: false`.\n4. Paste `accessToken` into Scalar Authentication, then call GET /api/v1/session/bootstrap.\n\nAfter repeated failures, include `turnstileToken: \"dev-pass\"` in local development.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -578,7 +578,7 @@
           "Auth"
         ],
         "summary": "Accept a business admin or staff invitation",
-        "description": "Business admin first-time setup.\n\n1. Superadmin onboards a tenant with POST /api/v1/platform/tenants.\n2. In development, copy `invitationToken` from that response.\n3. Send the token, the owner name, and a password of at least 10 characters.\n4. Then login with POST /api/v1/auth/login using the owner email and that password.\n\nIf the email already has an active account, accept the invitation after signing in, and omit `password`.",
+        "description": "Business admin first-time setup.\n\n1. Superadmin onboards a tenant with POST /api/v1/platform and `method: \"onboardTenant\"`.\n2. In development, copy `invitationToken` from that response.\n3. Send the token, the owner name, and a password of at least 10 characters.\n4. Then login with POST /api/v1/auth/login using the owner email and that password.\n\nIf the email already has an active account, accept the invitation after signing in, and omit `password`.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1103,7 +1103,7 @@
           "Session"
         ],
         "summary": "Return the authorized session bootstrap",
-        "description": "Call this after pasting a Bearer token.\n\n**Superadmin:** `platformAdmin` is an object with platform permissions. `workspaces` is empty unless that user also belongs to a tenant.\n\n**Business admin:** `platformAdmin` is `null`. Copy `activeTenant.id` or `workspaces[0].id` and send it as header `x-tenant-id` on Tenant routes. Optional header `x-tenant-id` on this route selects a workspace when the user belongs to more than one business.",
+        "description": "Call this after pasting a Bearer token.\n\n**Superadmin:** `platformAdmin` is an object with platform permissions. `workspaces` is empty unless that user also belongs to a tenant.\n\n**Business admin:** `platformAdmin` is `null`. Copy `activeTenant.id` or `workspaces[0].id` and send it as header `x-tenant-id` on POST /api/v1/tenant. Optional header `x-tenant-id` on this route selects a workspace when the user belongs to more than one business.",
         "security": [
           {
             "bearerAuth": []
@@ -1118,7 +1118,7 @@
               "type": "string",
               "example": "64b0f0f0f0f0f0f0f0f0f0f0"
             },
-            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on every Tenant route."
+            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on POST /api/v1/tenant."
           },
           {
             "name": "x-branch-id",
@@ -1312,30 +1312,60 @@
         }
       }
     },
-    "/api/v1/platform/admins": {
+    "/api/v1/platform": {
       "post": {
         "tags": [
           "Platform"
         ],
-        "summary": "Create another superadmin",
-        "description": "Superadmin only.\n\n1. Login as an existing superadmin and paste the Bearer token.\n2. Send the new admin name, email, and a password of at least 10 characters.\n3. The new superadmin can then login with POST /api/v1/auth/login using that email and password.",
+        "summary": "Run a superadmin action",
+        "description": "Superadmin only. One endpoint for every platform action. Send the Bearer token and a JSON body with `method`.\n\n**Methods**\n- `listBusinessTypes`, `listModules`, `listTenants`, `listAuditLogs` — optional `limit`, `cursor`, `search`, `sort`, `status`\n- `createBusinessType` — `name`, `code`, optional `description`, `defaultModuleIds`\n- `createModule` — `name`, `code`, optional `permissions`, `dependencyIds`\n- `onboardTenant` — `name`, `code`, `slug`, `businessTypeId`, `owner`; requires `Idempotency-Key`\n- `suspendTenant` — `tenantId`\n- `createAdmin` — `email`, `password`, optional `name`\n\nExample: `{ \"method\": \"listTenants\" }`",
         "security": [
           {
             "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "onboard-city-battery-01"
+            },
+            "description": "Required when method is onboardTenant, createBranch, createRole, or inviteMembership. The same key and request body replay the original result. The same key with a different body returns 409."
           }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "example": {
-                "name": "Second Superadmin",
-                "email": "second-admin@example.com",
-                "password": "at-least-10-characters"
+                "method": "listTenants"
               },
               "schema": {
                 "type": "object",
                 "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "listBusinessTypes",
+                      "createBusinessType",
+                      "listModules",
+                      "createModule",
+                      "listTenants",
+                      "onboardTenant",
+                      "suspendTenant",
+                      "createAdmin",
+                      "listAuditLogs"
+                    ]
+                  },
                   "name": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "slug": {
                     "type": "string"
                   },
                   "email": {
@@ -1344,751 +1374,39 @@
                   },
                   "password": {
                     "type": "string"
-                  }
-                },
-                "required": [
-                  "email",
-                  "password"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": true,
-                  "data": {
-                    "id": "64b0f0f0f0f0f0f0f0f0f0f3",
-                    "userId": "64b0f0f0f0f0f0f0f0f0f0f4",
-                    "name": "Second Superadmin",
-                    "email": "second-admin@example.com",
-                    "status": "active"
-                  },
-                  "requestId": "req-example"
-                },
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/platform/business-types": {
-      "get": {
-        "tags": [
-          "Platform"
-        ],
-        "summary": "List business types",
-        "description": "Superadmin only. Login and paste the Bearer token. Copy a business type `id` for tenant onboarding.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 25
-            }
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Allowlisted sort field. Prefix with - for descending."
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "code": {
-                    "type": "string"
                   },
                   "description": {
-                    "type": "string"
-                  },
-                  "defaultModuleIds": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[a-fA-F0-9]{24}$"
-                    }
-                  }
-                },
-                "required": [
-                  "name",
-                  "code"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Platform"
-        ],
-        "summary": "Create a business type",
-        "description": "Superadmin only. Create this after catalogue modules exist if you want `defaultModuleIds`.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "code": {
-                    "type": "string"
-                  },
-                  "description": {
-                    "type": "string"
-                  },
-                  "defaultModuleIds": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[a-fA-F0-9]{24}$"
-                    }
-                  }
-                },
-                "required": [
-                  "name",
-                  "code"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/platform/modules": {
-      "get": {
-        "tags": [
-          "Platform"
-        ],
-        "summary": "List catalogue modules",
-        "description": "Superadmin only. Use module ids when creating a business type or onboarding a tenant.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 25
-            }
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Allowlisted sort field. Prefix with - for descending."
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "code": {
-                    "type": "string"
-                  },
-                  "permissions": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "dependencyIds": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[a-fA-F0-9]{24}$"
-                    }
-                  }
-                },
-                "required": [
-                  "name",
-                  "code"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Platform"
-        ],
-        "summary": "Create a catalogue module",
-        "description": "Superadmin only. `npm run db:seed` already creates Sales, Inventory, and Accounts for local development.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "code": {
-                    "type": "string"
-                  },
-                  "permissions": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "dependencyIds": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[a-fA-F0-9]{24}$"
-                    }
-                  }
-                },
-                "required": [
-                  "name",
-                  "code"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/platform/tenants": {
-      "get": {
-        "tags": [
-          "Platform"
-        ],
-        "summary": "List tenants",
-        "description": "Superadmin only. Use this after login to confirm the Bearer token works. Results are paginated in `meta`.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 25
-            }
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Allowlisted sort field. Prefix with - for descending."
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "example": {
-                "name": "City Battery Shop",
-                "code": "city-battery",
-                "slug": "city-battery",
-                "businessTypeId": "64b0f0f0f0f0f0f0f0f0f0f0",
-                "owner": {
-                  "name": "Business Owner",
-                  "email": "owner@example.com"
-                }
-              },
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "code": {
-                    "type": "string"
-                  },
-                  "slug": {
                     "type": "string"
                   },
                   "businessTypeId": {
                     "type": "string",
                     "pattern": "^[a-fA-F0-9]{24}$"
                   },
+                  "tenantId": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{24}$"
+                  },
+                  "defaultModuleIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-fA-F0-9]{24}$"
+                    }
+                  },
                   "moduleIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-fA-F0-9]{24}$"
+                    }
+                  },
+                  "permissions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "dependencyIds": {
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -2113,14 +1431,25 @@
                       "name",
                       "email"
                     ]
+                  },
+                  "limit": {
+                    "type": "number"
+                  },
+                  "cursor": {
+                    "type": "string"
+                  },
+                  "search": {
+                    "type": "string"
+                  },
+                  "sort": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
                   }
                 },
                 "required": [
-                  "name",
-                  "code",
-                  "slug",
-                  "businessTypeId",
-                  "owner"
+                  "method"
                 ]
               }
             }
@@ -2129,6 +1458,16 @@
         "responses": {
           "200": {
             "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -2198,13 +1537,15 @@
             }
           }
         }
-      },
+      }
+    },
+    "/api/v1/tenant": {
       "post": {
         "tags": [
-          "Platform"
+          "Tenant"
         ],
-        "summary": "Onboard a tenant and invite the business admin",
-        "description": "Superadmin only.\n\n1. Paste the superadmin Bearer token.\n2. Send header `Idempotency-Key` plus the business name, code, slug, `businessTypeId`, and owner name/email.\n3. In development, copy `invitationToken` from the response.\n4. The owner accepts that token at POST /api/v1/auth/invitations/accept, then logs in as business admin.\n5. Repeating the same key and body returns the original tenant instead of creating another one.",
+        "summary": "Run a business admin action",
+        "description": "Business admin and staff use this one endpoint. Send the Bearer token, header `x-tenant-id`, and a JSON body with `method`.\n\n**Methods**\n- `listBranches`, `listRoles`, `listMemberships`, `listAuditLogs` — optional `limit`, `cursor`, `search`, `sort`, `status`\n- `getBranch` — `id`\n- `createBranch` — `name`, `code`; requires `Idempotency-Key`\n- `updateBranch` — `id` plus fields to change\n- `createRole` — `name`, `code`, `permissions`; requires `Idempotency-Key`\n- `updateRole` — `id` plus fields to change\n- `inviteMembership` — `email`, `roleId`; requires `Idempotency-Key`\n- `updateMembership` — `id` plus fields to change\n- `getSettings`\n- `updateSettings` — settings fields and optional `version`\n\nExample: `{ \"method\": \"listBranches\" }`",
         "security": [
           {
             "bearerAuth": []
@@ -2212,492 +1553,66 @@
         ],
         "parameters": [
           {
-            "name": "Idempotency-Key",
+            "name": "x-tenant-id",
             "in": "header",
             "required": true,
             "schema": {
               "type": "string",
+              "example": "64b0f0f0f0f0f0f0f0f0f0f0"
+            },
+            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on POST /api/v1/tenant."
+          },
+          {
+            "name": "x-branch-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Optional branch id from bootstrap. Omit it to use the tenant-wide scope allowed by the membership."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
               "example": "onboard-city-battery-01"
             },
-            "description": "Required on create commands. The same key and request body replay the original result. The same key with a different body returns 409."
+            "description": "Required when method is onboardTenant, createBranch, createRole, or inviteMembership. The same key and request body replay the original result. The same key with a different body returns 409."
           }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "example": {
-                "name": "City Battery Shop",
-                "code": "city-battery",
-                "slug": "city-battery",
-                "businessTypeId": "64b0f0f0f0f0f0f0f0f0f0f0",
-                "owner": {
-                  "name": "Business Owner",
-                  "email": "owner@example.com"
-                }
+                "method": "listBranches"
               },
               "schema": {
                 "type": "object",
                 "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "code": {
-                    "type": "string"
-                  },
-                  "slug": {
-                    "type": "string"
-                  },
-                  "businessTypeId": {
+                  "method": {
                     "type": "string",
-                    "pattern": "^[a-fA-F0-9]{24}$"
-                  },
-                  "moduleIds": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[a-fA-F0-9]{24}$"
-                    }
-                  },
-                  "owner": {
-                    "type": "object",
-                    "properties": {
-                      "name": {
-                        "type": "string"
-                      },
-                      "email": {
-                        "type": "string",
-                        "format": "email"
-                      },
-                      "phone": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "name",
-                      "email"
+                    "enum": [
+                      "listBranches",
+                      "getBranch",
+                      "createBranch",
+                      "updateBranch",
+                      "listRoles",
+                      "createRole",
+                      "updateRole",
+                      "listMemberships",
+                      "inviteMembership",
+                      "updateMembership",
+                      "getSettings",
+                      "updateSettings",
+                      "listAuditLogs"
                     ]
-                  }
-                },
-                "required": [
-                  "name",
-                  "code",
-                  "slug",
-                  "businessTypeId",
-                  "owner"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "example": {
-                  "success": true,
-                  "data": {
-                    "tenant": {
-                      "id": "64b0f0f0f0f0f0f0f0f0f0f0",
-                      "name": "City Battery Shop",
-                      "code": "city-battery",
-                      "slug": "city-battery",
-                      "status": "active"
-                    },
-                    "branch": {
-                      "id": "64b0f0f0f0f0f0f0f0f0f0f1",
-                      "name": "Main Branch",
-                      "code": "main"
-                    },
-                    "owner": {
-                      "id": "64b0f0f0f0f0f0f0f0f0f0f2",
-                      "email": "owner@example.com"
-                    },
-                    "invitationToken": "invitation-token-from-onboard-response"
                   },
-                  "requestId": "req-example"
-                },
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/platform/tenants/{tenantId}/suspend": {
-      "post": {
-        "tags": [
-          "Platform"
-        ],
-        "summary": "Suspend a tenant",
-        "description": "Superadmin only. Suspended tenants cannot be used by the business admin.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "tenantId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Tenant id from GET /api/v1/platform/tenants."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/platform/audit-logs": {
-      "get": {
-        "tags": [
-          "Reliability"
-        ],
-        "summary": "List platform audit logs",
-        "description": "Superadmin only. Audit records are append-only and cannot be edited through ordinary APIs.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 25
-            }
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Allowlisted sort field. Prefix with - for descending."
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/branches": {
-      "get": {
-        "tags": [
-          "Tenant"
-        ],
-        "summary": "List authorized branches",
-        "description": "Business admin. Send Bearer token and `x-tenant-id` from bootstrap. Results stay in `data` as an array; pagination is in `meta`.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-tenant-id",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "64b0f0f0f0f0f0f0f0f0f0f0"
-            },
-            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on every Tenant route."
-          },
-          {
-            "name": "x-branch-id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Optional branch id from bootstrap. Omit it to use the tenant-wide scope allowed by the membership."
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 25
-            }
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Allowlisted sort field. Prefix with - for descending."
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{24}$"
+                  },
                   "name": {
                     "type": "string"
                   },
@@ -2709,993 +1624,20 @@
                   },
                   "phone": {
                     "type": "string"
-                  }
-                },
-                "required": [
-                  "name",
-                  "code"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Tenant"
-        ],
-        "summary": "Create a branch",
-        "description": "Business admin with `branches.manage`. Send Bearer token, `x-tenant-id`, and `Idempotency-Key`.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-tenant-id",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "64b0f0f0f0f0f0f0f0f0f0f0"
-            },
-            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on every Tenant route."
-          },
-          {
-            "name": "x-branch-id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Optional branch id from bootstrap. Omit it to use the tenant-wide scope allowed by the membership."
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "onboard-city-battery-01"
-            },
-            "description": "Required on create commands. The same key and request body replay the original result. The same key with a different body returns 409."
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
                   },
-                  "code": {
-                    "type": "string"
-                  },
-                  "address": {
-                    "type": "string"
-                  },
-                  "phone": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "name",
-                  "code"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/branches/{id}": {
-      "get": {
-        "tags": [
-          "Tenant"
-        ],
-        "summary": "Get an authorized branch",
-        "description": "Business admin. Send Bearer token and `x-tenant-id`.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Resource id."
-          },
-          {
-            "name": "x-tenant-id",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "64b0f0f0f0f0f0f0f0f0f0f0"
-            },
-            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on every Tenant route."
-          },
-          {
-            "name": "x-branch-id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Optional branch id from bootstrap. Omit it to use the tenant-wide scope allowed by the membership."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "Tenant"
-        ],
-        "summary": "Update a branch",
-        "description": "Business admin with `branches.manage`. Send Bearer token and `x-tenant-id`.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Resource id."
-          },
-          {
-            "name": "x-tenant-id",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "64b0f0f0f0f0f0f0f0f0f0f0"
-            },
-            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on every Tenant route."
-          },
-          {
-            "name": "x-branch-id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Optional branch id from bootstrap. Omit it to use the tenant-wide scope allowed by the membership."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/roles": {
-      "get": {
-        "tags": [
-          "Tenant"
-        ],
-        "summary": "List tenant roles",
-        "description": "Business admin with `roles.manage`. Send Bearer token and `x-tenant-id`.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-tenant-id",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "64b0f0f0f0f0f0f0f0f0f0f0"
-            },
-            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on every Tenant route."
-          },
-          {
-            "name": "x-branch-id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Optional branch id from bootstrap. Omit it to use the tenant-wide scope allowed by the membership."
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 25
-            }
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Allowlisted sort field. Prefix with - for descending."
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "code": {
-                    "type": "string"
-                  },
-                  "permissions": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  }
-                },
-                "required": [
-                  "name",
-                  "code",
-                  "permissions"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Tenant"
-        ],
-        "summary": "Create a tenant role",
-        "description": "Business admin with `roles.manage`. Send Bearer token, `x-tenant-id`, and `Idempotency-Key`.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-tenant-id",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "64b0f0f0f0f0f0f0f0f0f0f0"
-            },
-            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on every Tenant route."
-          },
-          {
-            "name": "x-branch-id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Optional branch id from bootstrap. Omit it to use the tenant-wide scope allowed by the membership."
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "onboard-city-battery-01"
-            },
-            "description": "Required on create commands. The same key and request body replay the original result. The same key with a different body returns 409."
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "code": {
-                    "type": "string"
-                  },
-                  "permissions": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  }
-                },
-                "required": [
-                  "name",
-                  "code",
-                  "permissions"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/roles/{id}": {
-      "patch": {
-        "tags": [
-          "Tenant"
-        ],
-        "summary": "Update a tenant role",
-        "description": "Business admin with `roles.manage`. Send Bearer token and `x-tenant-id`.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Resource id."
-          },
-          {
-            "name": "x-tenant-id",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "64b0f0f0f0f0f0f0f0f0f0f0"
-            },
-            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on every Tenant route."
-          },
-          {
-            "name": "x-branch-id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Optional branch id from bootstrap. Omit it to use the tenant-wide scope allowed by the membership."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/memberships": {
-      "get": {
-        "tags": [
-          "Tenant"
-        ],
-        "summary": "List tenant memberships",
-        "description": "Business admin with `memberships.manage`. Send Bearer token and `x-tenant-id`.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-tenant-id",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "64b0f0f0f0f0f0f0f0f0f0f0"
-            },
-            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on every Tenant route."
-          },
-          {
-            "name": "x-branch-id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Optional branch id from bootstrap. Omit it to use the tenant-wide scope allowed by the membership."
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 25
-            }
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Allowlisted sort field. Prefix with - for descending."
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
                   "email": {
                     "type": "string",
                     "format": "email"
                   },
-                  "name": {
-                    "type": "string"
-                  },
                   "roleId": {
                     "type": "string",
                     "pattern": "^[a-fA-F0-9]{24}$"
+                  },
+                  "permissions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   },
                   "allBranches": {
                     "type": "boolean"
@@ -3706,547 +1648,7 @@
                       "type": "string",
                       "pattern": "^[a-fA-F0-9]{24}$"
                     }
-                  }
-                },
-                "required": [
-                  "email",
-                  "roleId"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Tenant"
-        ],
-        "summary": "Invite a tenant member",
-        "description": "Business admin with `users.invite`. Send Bearer token, `x-tenant-id`, and `Idempotency-Key`. In development the response may include an invitation token for the new member.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-tenant-id",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "64b0f0f0f0f0f0f0f0f0f0f0"
-            },
-            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on every Tenant route."
-          },
-          {
-            "name": "x-branch-id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Optional branch id from bootstrap. Omit it to use the tenant-wide scope allowed by the membership."
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "onboard-city-battery-01"
-            },
-            "description": "Required on create commands. The same key and request body replay the original result. The same key with a different body returns 409."
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "email": {
-                    "type": "string",
-                    "format": "email"
                   },
-                  "name": {
-                    "type": "string"
-                  },
-                  "roleId": {
-                    "type": "string",
-                    "pattern": "^[a-fA-F0-9]{24}$"
-                  },
-                  "allBranches": {
-                    "type": "boolean"
-                  },
-                  "branchIds": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[a-fA-F0-9]{24}$"
-                    }
-                  }
-                },
-                "required": [
-                  "email",
-                  "roleId"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/memberships/{id}": {
-      "patch": {
-        "tags": [
-          "Tenant"
-        ],
-        "summary": "Update a tenant membership",
-        "description": "Business admin with `memberships.manage`. Send Bearer token and `x-tenant-id`.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Resource id."
-          },
-          {
-            "name": "x-tenant-id",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "64b0f0f0f0f0f0f0f0f0f0f0"
-            },
-            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on every Tenant route."
-          },
-          {
-            "name": "x-branch-id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Optional branch id from bootstrap. Omit it to use the tenant-wide scope allowed by the membership."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/audit-logs": {
-      "get": {
-        "tags": [
-          "Reliability"
-        ],
-        "summary": "List tenant audit logs",
-        "description": "Business admin with `settings.update`. Send Bearer token and `x-tenant-id`. Audit records cannot be updated or deleted.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-tenant-id",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "64b0f0f0f0f0f0f0f0f0f0f0"
-            },
-            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on every Tenant route."
-          },
-          {
-            "name": "x-branch-id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Optional branch id from bootstrap. Omit it to use the tenant-wide scope allowed by the membership."
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 25
-            }
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Allowlisted sort field. Prefix with - for descending."
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/settings": {
-      "get": {
-        "tags": [
-          "Tenant"
-        ],
-        "summary": "Get tenant settings",
-        "description": "Business admin. Send Bearer token and `x-tenant-id`.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-tenant-id",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "64b0f0f0f0f0f0f0f0f0f0f0"
-            },
-            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on every Tenant route."
-          },
-          {
-            "name": "x-branch-id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Optional branch id from bootstrap. Omit it to use the tenant-wide scope allowed by the membership."
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
                   "currency": {
                     "type": "string"
                   },
@@ -4258,8 +1660,26 @@
                   },
                   "version": {
                     "type": "number"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "limit": {
+                    "type": "number"
+                  },
+                  "cursor": {
+                    "type": "string"
+                  },
+                  "search": {
+                    "type": "string"
+                  },
+                  "sort": {
+                    "type": "string"
                   }
-                }
+                },
+                "required": [
+                  "method"
+                ]
               }
             }
           }
@@ -4275,126 +1695,8 @@
               }
             }
           },
-          "400": {
-            "description": "Validation error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many attempts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "Tenant"
-        ],
-        "summary": "Update tenant settings",
-        "description": "Business admin with `settings.update`. Send Bearer token and `x-tenant-id`.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "x-tenant-id",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "example": "64b0f0f0f0f0f0f0f0f0f0f0"
-            },
-            "description": "Tenant id from GET /api/v1/session/bootstrap (`data.activeTenant.id`). Required on every Tenant route."
-          },
-          {
-            "name": "x-branch-id",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Optional branch id from bootstrap. Omit it to use the tenant-wide scope allowed by the membership."
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "currency": {
-                    "type": "string"
-                  },
-                  "timezone": {
-                    "type": "string"
-                  },
-                  "language": {
-                    "type": "string"
-                  },
-                  "version": {
-                    "type": "number"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
+          "201": {
+            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {

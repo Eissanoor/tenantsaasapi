@@ -74,13 +74,14 @@ describe('phase 3 reliability engines', () => {
     platformAuth = confirm.body.data;
 
     const moduleResponse = await request(runtime.app)
-      .post('/api/v1/platform/modules')
+      .post('/api/v1/platform')
       .set('Authorization', `Bearer ${platformAuth.accessToken}`)
-      .send({ name: 'Sales', code: 'sales-p3', permissions: ['sales.read'] });
+      .send({ method: 'createModule', name: 'Sales', code: 'sales-p3', permissions: ['sales.read'] });
     const typeResponse = await request(runtime.app)
-      .post('/api/v1/platform/business-types')
+      .post('/api/v1/platform')
       .set('Authorization', `Bearer ${platformAuth.accessToken}`)
       .send({
+        method: 'createBusinessType',
         name: 'Phase 3 Shop',
         code: 'phase3-shop',
         defaultModuleIds: [moduleResponse.body.data.id],
@@ -173,9 +174,10 @@ describe('phase 3 reliability engines', () => {
 
   it('creates one tenant for duplicate onboarding and rejects a changed payload', async () => {
     const missingKey = await request(runtime.app)
-      .post('/api/v1/platform/tenants')
+      .post('/api/v1/platform')
       .set('Authorization', `Bearer ${platformAuth.accessToken}`)
       .send({
+        method: 'onboardTenant',
         name: 'Phase 3 Tenant',
         code: 'phase3-tenant',
         slug: 'phase3-tenant',
@@ -185,6 +187,7 @@ describe('phase 3 reliability engines', () => {
     expect(missingKey.status).toBe(400);
 
     const body = {
+      method: 'onboardTenant',
       name: 'Phase 3 Tenant',
       code: 'phase3-tenant',
       slug: 'phase3-tenant',
@@ -193,7 +196,7 @@ describe('phase 3 reliability engines', () => {
     };
 
     const first = await request(runtime.app)
-      .post('/api/v1/platform/tenants')
+      .post('/api/v1/platform')
       .set('Authorization', `Bearer ${platformAuth.accessToken}`)
       .set('Idempotency-Key', 'phase3-onboard-1')
       .send(body);
@@ -201,7 +204,7 @@ describe('phase 3 reliability engines', () => {
     tenant = first.body.data;
 
     const duplicate = await request(runtime.app)
-      .post('/api/v1/platform/tenants')
+      .post('/api/v1/platform')
       .set('Authorization', `Bearer ${platformAuth.accessToken}`)
       .set('Idempotency-Key', 'phase3-onboard-1')
       .send(body);
@@ -210,7 +213,7 @@ describe('phase 3 reliability engines', () => {
     expect(await Tenant.countDocuments({ code: 'phase3-tenant' })).toBe(1);
 
     const conflict = await request(runtime.app)
-      .post('/api/v1/platform/tenants')
+      .post('/api/v1/platform')
       .set('Authorization', `Bearer ${platformAuth.accessToken}`)
       .set('Idempotency-Key', 'phase3-onboard-1')
       .send({ ...body, name: 'Changed Name' });
@@ -230,24 +233,26 @@ describe('phase 3 reliability engines', () => {
     ownerAuth = login.body.data;
 
     const audit = await request(runtime.app)
-      .get('/api/v1/platform/audit-logs')
-      .set('Authorization', `Bearer ${platformAuth.accessToken}`);
+      .post('/api/v1/platform')
+      .set('Authorization', `Bearer ${platformAuth.accessToken}`)
+      .send({ method: 'listAuditLogs' });
     expect(audit.status).toBe(200);
     expect(audit.body.data.some((entry) => entry.action === 'platform.tenants.onboard')).toBe(true);
     expect(JSON.stringify(audit.body)).not.toMatch(/invitationToken":"[^R]/);
 
     const tenantAudit = await request(runtime.app)
-      .get('/api/v1/audit-logs')
+      .post('/api/v1/tenant')
       .set('Authorization', `Bearer ${ownerAuth.accessToken}`)
-      .set('x-tenant-id', tenant.tenant.id);
+      .set('x-tenant-id', tenant.tenant.id)
+      .send({ method: 'listAuditLogs' });
     expect(tenantAudit.status).toBe(200);
 
     const mutate = await request(runtime.app)
-      .patch(`/api/v1/audit-logs/${audit.body.data[0].id}`)
+      .post('/api/v1/tenant')
       .set('Authorization', `Bearer ${ownerAuth.accessToken}`)
       .set('x-tenant-id', tenant.tenant.id)
-      .send({ action: 'hacked' });
-    expect(mutate.status).toBe(404);
+      .send({ method: 'updateAuditLog', id: audit.body.data[0].id, action: 'hacked' });
+    expect(mutate.status).toBe(400);
 
     await expect(AuditLog.updateOne({ _id: audit.body.data[0].id }, { $set: { action: 'hacked' } })).rejects.toThrow(
       /append-only/,

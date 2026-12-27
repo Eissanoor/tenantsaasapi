@@ -2,11 +2,9 @@ import { Router } from 'express';
 import { sendSuccess } from '../core/response/apiResponse.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
-import { requireIdempotencyKey } from '../middleware/idempotency.js';
 import {
   authenticate,
   requireCsrf,
-  requirePermission,
   requirePlatformAdmin,
   requireTenantContext,
 } from '../middleware/auth.js';
@@ -23,23 +21,32 @@ import {
   sessionIdParamSchema,
   workspaceSchema,
 } from '../modules/auth/auth.schemas.js';
+import { platformActionSchema, tenantActionSchema } from '../modules/gateway/action.schemas.js';
+import { PLATFORM_ACTIONS } from '../modules/gateway/platform.actions.js';
+import { TENANT_ACTIONS } from '../modules/gateway/tenant.actions.js';
 import {
-  businessTypeCreateSchema,
-  moduleCreateSchema,
-  platformAdminCreateSchema,
-  tenantIdParamSchema,
-  tenantOnboardSchema,
-} from '../modules/tenants/platform.schemas.js';
-import {
-  branchCreateSchema,
-  branchUpdateSchema,
-  idParamSchema,
-  membershipInviteSchema,
-  membershipUpdateSchema,
-  roleCreateSchema,
-  roleUpdateSchema,
-  settingsUpdateSchema,
-} from '../modules/tenants/tenant.schemas.js';
+  applyActionRequest,
+  assertActionPermission,
+  assertIdempotencyKey,
+} from '../modules/gateway/dispatch.js';
+import { validationError } from '../core/errors/AppError.js';
+
+function dispatchAction({ actions, controller, scope }) {
+  return async (req, res) => {
+    const action = actions[req.body.method];
+    if (!action) {
+      throw validationError([{ field: 'method', message: 'Unknown method' }]);
+    }
+
+    assertActionPermission(req, action.permission, scope);
+    if (action.idempotency) {
+      assertIdempotencyKey(req);
+    }
+
+    applyActionRequest(req);
+    await controller[action.handler](req, res);
+  };
+}
 
 export function createApiV1Router({ config, redisClients, logger }) {
   const router = Router();
@@ -95,145 +102,31 @@ export function createApiV1Router({ config, redisClients, logger }) {
   );
 
   router.post(
-    '/platform/admins',
+    '/platform',
     requireAuth,
     requirePlatformAdmin(),
-    validate({ body: platformAdminCreateSchema }),
-    asyncHandler(platform.createPlatformAdmin),
+    validate({ body: platformActionSchema }),
+    asyncHandler(
+      dispatchAction({
+        actions: PLATFORM_ACTIONS,
+        controller: platform,
+        scope: 'platform',
+      }),
+    ),
   );
 
-  router.get(
-    '/platform/business-types',
-    requireAuth,
-    requirePlatformAdmin('platform.tenants.read'),
-    asyncHandler(platform.listBusinessTypes),
-  );
   router.post(
-    '/platform/business-types',
+    '/tenant',
     requireAuth,
-    requirePlatformAdmin('platform.modules.manage'),
-    validate({ body: businessTypeCreateSchema }),
-    asyncHandler(platform.createBusinessType),
-  );
-  router.get(
-    '/platform/modules',
-    requireAuth,
-    requirePlatformAdmin('platform.modules.manage'),
-    asyncHandler(platform.listModules),
-  );
-  router.post(
-    '/platform/modules',
-    requireAuth,
-    requirePlatformAdmin('platform.modules.manage'),
-    validate({ body: moduleCreateSchema }),
-    asyncHandler(platform.createModule),
-  );
-  router.get(
-    '/platform/tenants',
-    requireAuth,
-    requirePlatformAdmin('platform.tenants.read'),
-    asyncHandler(platform.listTenants),
-  );
-  router.post(
-    '/platform/tenants',
-    requireAuth,
-    requirePlatformAdmin('platform.tenants.create'),
-    requireIdempotencyKey,
-    validate({ body: tenantOnboardSchema }),
-    asyncHandler(platform.onboardTenant),
-  );
-  router.post(
-    '/platform/tenants/:tenantId/suspend',
-    requireAuth,
-    requirePlatformAdmin('platform.tenants.suspend'),
-    validate({ params: tenantIdParamSchema }),
-    asyncHandler(platform.suspendTenant),
-  );
-  router.get(
-    '/platform/audit-logs',
-    requireAuth,
-    requirePlatformAdmin('platform.tenants.read'),
-    asyncHandler(platform.listAuditLogs),
-  );
-
-  const tenantScope = [requireAuth, requireTenantContext()];
-
-  router.get('/branches', ...tenantScope, asyncHandler(tenant.listBranches));
-  router.get(
-    '/branches/:id',
-    ...tenantScope,
-    validate({ params: idParamSchema }),
-    asyncHandler(tenant.getBranch),
-  );
-  router.post(
-    '/branches',
-    ...tenantScope,
-    requirePermission('branches.manage'),
-    requireIdempotencyKey,
-    validate({ body: branchCreateSchema }),
-    asyncHandler(tenant.createBranch),
-  );
-  router.patch(
-    '/branches/:id',
-    ...tenantScope,
-    requirePermission('branches.manage'),
-    validate({ params: idParamSchema, body: branchUpdateSchema }),
-    asyncHandler(tenant.updateBranch),
-  );
-
-  router.get('/roles', ...tenantScope, requirePermission('roles.manage'), asyncHandler(tenant.listRoles));
-  router.post(
-    '/roles',
-    ...tenantScope,
-    requirePermission('roles.manage'),
-    requireIdempotencyKey,
-    validate({ body: roleCreateSchema }),
-    asyncHandler(tenant.createRole),
-  );
-  router.patch(
-    '/roles/:id',
-    ...tenantScope,
-    requirePermission('roles.manage'),
-    validate({ params: idParamSchema, body: roleUpdateSchema }),
-    asyncHandler(tenant.updateRole),
-  );
-
-  router.get(
-    '/memberships',
-    ...tenantScope,
-    requirePermission('memberships.manage'),
-    asyncHandler(tenant.listMemberships),
-  );
-  router.post(
-    '/memberships',
-    ...tenantScope,
-    requirePermission('users.invite'),
-    requireIdempotencyKey,
-    validate({ body: membershipInviteSchema }),
-    asyncHandler(tenant.inviteMembership),
-  );
-  router.patch(
-    '/memberships/:id',
-    ...tenantScope,
-    requirePermission('memberships.manage'),
-    validate({ params: idParamSchema, body: membershipUpdateSchema }),
-    asyncHandler(tenant.updateMembership),
-  );
-
-  router.get(
-    '/audit-logs',
-    ...tenantScope,
-    requirePermission('settings.update'),
-    asyncHandler(tenant.listAuditLogs),
-  );
-
-  router.get('/settings', ...tenantScope, asyncHandler(tenant.getSettings));
-  router.patch(
-    '/settings',
-    ...tenantScope,
-    requirePermission('settings.update'),
-    validate({ body: settingsUpdateSchema }),
-    asyncHandler(tenant.updateSettings),
+    requireTenantContext(),
+    validate({ body: tenantActionSchema }),
+    asyncHandler(
+      dispatchAction({
+        actions: TENANT_ACTIONS,
+        controller: tenant,
+        scope: 'tenant',
+      }),
+    ),
   );
 
   return router;
