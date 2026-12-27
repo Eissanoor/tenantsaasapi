@@ -29,11 +29,7 @@ describe('loadEnv', () => {
   it('loads a valid environment contract', () => {
     const config = loadEnv(validEnv, { loadFile: false });
     expect(config.PORT).toBe(5000);
-    expect(config.corsOrigins).toEqual([
-      'http://localhost:5173',
-      'http://localhost:5000',
-      'http://127.0.0.1:5000',
-    ]);
+    expect(config.CORS_ORIGINS).toBe('http://localhost:5173');
     expect(config.COOKIE_SECURE).toBe(false);
   });
 
@@ -49,16 +45,24 @@ describe('loadEnv', () => {
     ).toThrow(/ACCESS_TOKEN_SECRET/);
   });
 
-  it('rejects wildcard CORS origins', () => {
-    expect(() =>
-      loadEnv(
-        {
-          ...validEnv,
-          CORS_ORIGINS: '*',
-        },
-        { loadFile: false },
-      ),
-    ).toThrow(/wildcard/);
+  it('allows wildcard CORS origins', () => {
+    const config = loadEnv(
+      {
+        ...validEnv,
+        CORS_ORIGINS: '*',
+      },
+      { loadFile: false },
+    );
+
+    expect(config.CORS_ORIGINS).toBe('*');
+  });
+
+  it('defaults CORS origins to all origins when unset', () => {
+    const envWithoutCors = { ...validEnv };
+    delete envWithoutCors.CORS_ORIGINS;
+    const config = loadEnv(envWithoutCors, { loadFile: false });
+
+    expect(config.CORS_ORIGINS).toBe('*');
   });
 
   it('uses REDIS_URL when the split Redis URLs are omitted', () => {

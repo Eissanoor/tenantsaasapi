@@ -25,6 +25,28 @@ describe('health routes', () => {
     expect(JSON.stringify(response.body)).not.toMatch(/mongodb:\/\//i);
   });
 
+  it('allows CORS from any origin', async () => {
+    const response = await request(runtime.app)
+      .get('/health/live')
+      .set('Origin', 'https://any-frontend.example');
+
+    expect(response.status).toBe(200);
+    expect(response.headers['access-control-allow-origin']).toBe('https://any-frontend.example');
+    expect(response.headers['access-control-allow-credentials']).toBe('true');
+  });
+
+  it('allows CORS preflight from any origin', async () => {
+    const response = await request(runtime.app)
+      .options('/api/v1/auth/login')
+      .set('Origin', 'https://another-app.example')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'content-type,authorization');
+
+    expect(response.status).toBe(204);
+    expect(response.headers['access-control-allow-origin']).toBe('https://another-app.example');
+    expect(response.headers['access-control-allow-credentials']).toBe('true');
+  });
+
   it('returns readiness when dependencies are available', async () => {
     const response = await request(runtime.app).get('/health/ready');
 
