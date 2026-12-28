@@ -329,14 +329,16 @@ export async function onboardTenant({ config, body, actor, requestId, idempotenc
         { session },
       );
 
-      await TenantModule.create(
-        modules.map((moduleDoc) => ({
-          tenantId: tenant._id,
-          moduleId: moduleDoc._id,
-          enabled: true,
-        })),
-        { session },
-      );
+      if (modules.length) {
+        await TenantModule.create(
+          modules.map((moduleDoc) => ({
+            tenantId: tenant._id,
+            moduleId: moduleDoc._id,
+            enabled: true,
+          })),
+          { session, ordered: true },
+        );
+      }
 
       await allocateSequence({
         tenantId: tenant._id,
