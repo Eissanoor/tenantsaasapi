@@ -173,7 +173,7 @@ The superadmin manages the whole platform: catalogue modules, business types, an
 
 The business admin manages one business: branches, roles, staff, and settings. All tenant actions use one endpoint: \`POST /api/v1/tenant\` with a \`method\` field, \`Authorization: Bearer <accessToken>\`, and header \`x-tenant-id\`.
 
-A business admin account is created by the superadmin. The owner then accepts the invitation and signs in.
+A business admin account is created by the superadmin. When the owner email is filled, \`onboardTenant\` creates a random password and emails the login details with the business information.
 
 ### Create the business admin
 
@@ -181,16 +181,17 @@ A business admin account is created by the superadmin. The owner then accepts th
 2. \`POST /api/v1/platform\` with \`{ "method": "listModules" }\` if you need catalogue ids.
 3. \`POST /api/v1/platform\` with \`{ "method": "createBusinessType", ... }\` and copy the returned business type \`id\`.
 4. \`POST /api/v1/platform\` with \`{ "method": "onboardTenant", ... }\`, the business name, and the owner name/email. Send \`Idempotency-Key\`.
-5. In development, the onboard response includes \`invitationToken\`. Copy it.
+5. The owner receives an email with the temporary password, business name, code, slug, branch, and modules. In local development without SMTP, the onboard response includes \`temporaryPassword\`.
 
-### Activate and sign in as business admin
+### Sign in as business admin
 
-1. Open **POST /api/v1/auth/invitations/accept**.
-2. Send \`{ "token": "<invitationToken>", "name": "<owner name>", "password": "<at least 10 characters>" }\`.
-3. Open **POST /api/v1/auth/login** with the owner email and the password you just set.
-4. Business admin login returns \`accessToken\` immediately. Paste that token into Scalar Authentication.
-5. Call **GET /api/v1/session/bootstrap**. Copy \`data.activeTenant.id\` or \`data.workspaces[0].id\`.
-6. For tenant actions such as \`{ "method": "listBranches" }\`, call **POST /api/v1/tenant** and add header \`x-tenant-id: <tenant id>\`. \`x-branch-id\` is optional.
+1. Open **POST /api/v1/auth/login** with the owner email and the temporary password from the email, or from \`temporaryPassword\` in local development.
+2. Business admin login returns \`accessToken\` immediately. Paste that token into Scalar Authentication.
+3. Call **GET /api/v1/session/bootstrap**. Copy \`data.activeTenant.id\` or \`data.workspaces[0].id\`.
+4. For tenant actions such as \`{ "method": "listBranches" }\`, call **POST /api/v1/tenant** and add header \`x-tenant-id: <tenant id>\`. \`x-branch-id\` is optional.
+5. Ask the owner to change the temporary password after the first login.
+
+Staff still join with **POST /api/v1/auth/invitations/accept**. A business admin token can call tenant routes for that business. Platform routes require a superadmin token.
 
 A business admin token can call tenant routes for that business. Platform routes require a superadmin token.
 

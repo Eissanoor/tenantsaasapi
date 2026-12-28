@@ -73,7 +73,7 @@ const envSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['SMTP_HOST'],
-          message: 'SMTP_HOST and SMTP_FROM are required in production to send password reset OTPs',
+          message: 'SMTP_HOST and SMTP_FROM are required in production to send account emails',
         });
       }
     }

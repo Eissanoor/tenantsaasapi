@@ -5,6 +5,7 @@ const REDACT_PATHS = [
   'req.headers.cookie',
   'req.headers["set-cookie"]',
   'password',
+  'temporaryPassword',
   'passwordHash',
   'token',
   'refreshToken',

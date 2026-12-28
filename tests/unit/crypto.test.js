@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createOpaqueToken,
   createOtpCode,
+  createTemporaryPassword,
   decryptSecret,
   encryptSecret,
   hashToken,
@@ -22,6 +23,15 @@ describe('crypto helpers', () => {
 
   it('creates a 6-digit OTP', () => {
     expect(createOtpCode()).toMatch(/^\d{6}$/);
+  });
+
+  it('creates a temporary password with mixed character classes', () => {
+    const password = createTemporaryPassword();
+    expect(password).toHaveLength(14);
+    expect(password).toMatch(/[A-Z]/);
+    expect(password).toMatch(/[a-z]/);
+    expect(password).toMatch(/[0-9]/);
+    expect(password).toMatch(/[!@#$%]/);
   });
 
   it('round-trips encrypted MFA secrets', () => {

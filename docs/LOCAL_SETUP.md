@@ -50,6 +50,8 @@ Local Turnstile uses the `local-dev` secret. After repeated failed logins, send 
 
 Password reset uses a 6-digit OTP. `POST /api/v1/auth/password/reset` checks that the email exists, then sends the OTP when `SMTP_HOST` and `SMTP_FROM` are set. Without SMTP in local development, the response includes `otp` so the reset can be completed in Scalar. Confirm with `POST /api/v1/auth/password/reset/confirm` using `email`, `otp`, and the new `password`.
 
+When `onboardTenant` includes an owner email, the API creates a random password and emails the owner a welcome message with the login details and business information. Without SMTP in local development, the onboard response includes `temporaryPassword` so the owner can sign in from Scalar.
+
 ## Replica set notes
 
 A replica set is required before transaction tests. Initialize it and wait until readiness reports `replicaSet: up`.
