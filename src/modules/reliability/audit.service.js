@@ -3,6 +3,7 @@ import { listModelPage } from '../../core/query/listPage.js';
 
 const REDACT_KEYS = new Set([
   'password',
+  'temporaryPassword',
   'passwordHash',
   'token',
   'invitationToken',

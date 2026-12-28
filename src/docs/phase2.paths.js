@@ -268,14 +268,14 @@ After repeated failures, include \`turnstileToken: "dev-pass"\` in local develop
     tag: 'Auth',
     summary: 'Accept a business admin or staff invitation',
     description: `
-Business admin first-time setup.
+Staff first-time setup.
 
-1. Superadmin onboards a tenant with POST /api/v1/platform and \`method: "onboardTenant"\`.
+1. A business admin invites staff with POST /api/v1/tenant and \`method: "inviteMembership"\`.
 2. In development, copy \`invitationToken\` from that response.
-3. Send the token, the owner name, and a password of at least 10 characters.
-4. Then login with POST /api/v1/auth/login using the owner email and that password.
+3. Send the token, the staff name, and a password of at least 10 characters.
+4. Then login with POST /api/v1/auth/login using the staff email and that password.
 
-If the email already has an active account, accept the invitation after signing in, and omit \`password\`.
+If the email already has an active account, accept the invitation after signing in, and omit \`password\`. Tenant owners receive a temporary password by email from \`onboardTenant\` and do not use this invitation step.
     `.trim(),
     public: true,
   },
@@ -384,7 +384,7 @@ Superadmin only. One endpoint for every platform action. Send the Bearer token a
 - \`updateBusinessType\` — \`id\` plus fields to change
 - \`createModule\` — \`name\`, \`code\`, optional \`permissions\`, \`dependencyIds\`
 - \`updateModule\` — \`id\` plus fields to change
-- \`onboardTenant\` — \`name\`, \`code\`, \`slug\`, \`businessTypeId\`, \`owner\`; requires \`Idempotency-Key\`
+- \`onboardTenant\` — \`name\`, \`code\`, \`slug\`, \`businessTypeId\`, \`owner\`; requires \`Idempotency-Key\`. When \`owner.email\` is filled, a random password is created and emailed with the business details. Local development without SMTP returns \`temporaryPassword\`.
 - \`updateTenant\` — \`tenantId\` plus \`name\`, \`slug\`, or \`status\`
 - \`suspendTenant\` — \`tenantId\`
 - \`createAdmin\` — \`email\`, \`password\`, optional \`name\`

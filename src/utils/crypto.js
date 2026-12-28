@@ -26,6 +26,48 @@ export function createOtpCode() {
   return String(randomInt(0, 1_000_000)).padStart(6, '0');
 }
 
+function alphabetRange(start, end, skip = '') {
+  let alphabet = '';
+  for (let code = start.charCodeAt(0); code <= end.charCodeAt(0); code += 1) {
+    const char = String.fromCharCode(code);
+    if (!skip.includes(char)) {
+      alphabet += char;
+    }
+  }
+  return alphabet;
+}
+
+const PASSWORD_UPPER = alphabetRange('A', 'Z', 'IO');
+const PASSWORD_LOWER = alphabetRange('a', 'z', 'l');
+const PASSWORD_DIGITS = alphabetRange('2', '9');
+const PASSWORD_SYMBOLS = ['!', '@', '#', '$', '%'].join('');
+const PASSWORD_ALPHABET = `${PASSWORD_UPPER}${PASSWORD_LOWER}${PASSWORD_DIGITS}${PASSWORD_SYMBOLS}`;
+
+function pickChar(alphabet) {
+  return alphabet[randomInt(0, alphabet.length)];
+}
+
+export function createTemporaryPassword(length = 14) {
+  const size = Math.max(length, 12);
+  const chars = [
+    pickChar(PASSWORD_UPPER),
+    pickChar(PASSWORD_LOWER),
+    pickChar(PASSWORD_DIGITS),
+    pickChar(PASSWORD_SYMBOLS),
+  ];
+
+  while (chars.length < size) {
+    chars.push(pickChar(PASSWORD_ALPHABET));
+  }
+
+  for (let index = chars.length - 1; index > 0; index -= 1) {
+    const swapIndex = randomInt(0, index + 1);
+    [chars[index], chars[swapIndex]] = [chars[swapIndex], chars[index]];
+  }
+
+  return chars.join('');
+}
+
 export async function hashPassword(password) {
   return argon2.hash(password, { type: argon2.argon2id });
 }

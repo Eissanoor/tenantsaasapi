@@ -25,7 +25,6 @@ import { OUTBOX_STATE } from '../../src/constants/reliability.js';
 const PLATFORM_EMAIL = 'platform-phase3@tenantsaas.test';
 const PLATFORM_PASSWORD = 'PlatformPass123!';
 const OWNER_EMAIL = 'owner-phase3@tenantsaas.test';
-const OWNER_PASSWORD = 'OwnerPass123!';
 
 function totpCode(secret, email) {
   return new OTPAuth.TOTP({
@@ -201,6 +200,7 @@ describe('phase 3 reliability engines', () => {
       .set('Idempotency-Key', 'phase3-onboard-1')
       .send(body);
     expect(first.status).toBe(201);
+    expect(first.body.data.temporaryPassword).toBeTruthy();
     tenant = first.body.data;
 
     const duplicate = await request(runtime.app)
@@ -219,17 +219,11 @@ describe('phase 3 reliability engines', () => {
       .send({ ...body, name: 'Changed Name' });
     expect(conflict.status).toBe(409);
 
-    const accept = await request(runtime.app).post('/api/v1/auth/invitations/accept').send({
-      token: tenant.invitationToken,
-      name: 'Owner P3',
-      password: OWNER_PASSWORD,
-    });
-    expect(accept.status).toBe(200);
-
     const login = await request(runtime.app).post('/api/v1/auth/login').send({
       email: OWNER_EMAIL,
-      password: OWNER_PASSWORD,
+      password: tenant.temporaryPassword,
     });
+    expect(login.status).toBe(200);
     ownerAuth = login.body.data;
 
     const audit = await request(runtime.app)
@@ -239,6 +233,7 @@ describe('phase 3 reliability engines', () => {
     expect(audit.status).toBe(200);
     expect(audit.body.data.some((entry) => entry.action === 'platform.tenants.onboard')).toBe(true);
     expect(JSON.stringify(audit.body)).not.toMatch(/invitationToken":"[^R]/);
+    expect(JSON.stringify(audit.body)).not.toContain(tenant.temporaryPassword);
 
     const tenantAudit = await request(runtime.app)
       .post('/api/v1/tenant')

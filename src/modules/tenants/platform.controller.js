@@ -22,7 +22,7 @@ function actorFrom(req) {
   return { userId: req.auth.user._id };
 }
 
-export function createPlatformController({ config }) {
+export function createPlatformController({ config, logger }) {
   const secret = config.ACCESS_TOKEN_SECRET;
 
   return {
@@ -74,6 +74,7 @@ export function createPlatformController({ config }) {
     async onboardTenant(req, res) {
       const result = await onboardTenant({
         config,
+        logger,
         body: req.body,
         actor: actorFrom(req),
         requestId: req.requestId,

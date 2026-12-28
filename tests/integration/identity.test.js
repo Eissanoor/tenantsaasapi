@@ -9,7 +9,6 @@ const PLATFORM_PASSWORD = 'PlatformPass123!';
 const OWNER_A_EMAIL = 'owner-a@tenantsaas.test';
 const OWNER_B_EMAIL = 'owner-b@tenantsaas.test';
 const CASHIER_EMAIL = 'cashier-a@tenantsaas.test';
-const OWNER_PASSWORD = 'OwnerPass123!';
 const CASHIER_PASSWORD = 'CashierPass123!';
 
 function totpCode(secret, email) {
@@ -45,6 +44,8 @@ describe('phase 2 identity and tenant isolation', () => {
   let platformAuth;
   let tenantA;
   let tenantB;
+  let ownerAPassword;
+  let ownerBPassword;
   let ownerA;
   let ownerB;
   let cashierA;
@@ -151,8 +152,11 @@ describe('phase 2 identity and tenant isolation', () => {
         owner: { name: 'Owner A', email: OWNER_A_EMAIL },
       });
     expect(onboardA.status).toBe(201);
-    expect(onboardA.body.data.invitationToken).toBeTruthy();
+    expect(onboardA.body.data.temporaryPassword).toBeTruthy();
+    expect(onboardA.body.data.credentialsEmailed).toBe(false);
+    expect(onboardA.body.data.invitationToken).toBeUndefined();
     tenantA = onboardA.body.data;
+    ownerAPassword = onboardA.body.data.temporaryPassword;
 
     const updatedTenant = await request(runtime.app)
       .post('/api/v1/platform')
@@ -178,27 +182,15 @@ describe('phase 2 identity and tenant isolation', () => {
         owner: { name: 'Owner B', email: OWNER_B_EMAIL },
       });
     expect(onboardB.status).toBe(201);
+    expect(onboardB.body.data.temporaryPassword).toBeTruthy();
     tenantB = onboardB.body.data;
-
-    const acceptA = await request(runtime.app).post('/api/v1/auth/invitations/accept').send({
-      token: tenantA.invitationToken,
-      name: 'Owner A',
-      password: OWNER_PASSWORD,
-    });
-    expect(acceptA.status).toBe(200);
-
-    const acceptB = await request(runtime.app).post('/api/v1/auth/invitations/accept').send({
-      token: tenantB.invitationToken,
-      name: 'Owner B',
-      password: OWNER_PASSWORD,
-    });
-    expect(acceptB.status).toBe(200);
+    ownerBPassword = onboardB.body.data.temporaryPassword;
   });
 
   it('lets owner A manage staff but not tenant B', async () => {
     const login = await request(runtime.app).post('/api/v1/auth/login').send({
       email: OWNER_A_EMAIL,
-      password: OWNER_PASSWORD,
+      password: ownerAPassword,
     });
     expect(login.status).toBe(200);
     ownerA = login.body.data;
@@ -387,7 +379,7 @@ describe('phase 2 identity and tenant isolation', () => {
     const agent = request.agent(runtime.app);
     const login = await agent.post('/api/v1/auth/login').send({
       email: OWNER_B_EMAIL,
-      password: OWNER_PASSWORD,
+      password: ownerBPassword,
     });
     ownerB = login.body.data;
     const firstCsrf = ownerB.csrfToken;
@@ -439,14 +431,14 @@ describe('phase 2 identity and tenant isolation', () => {
 
     const captchaMissing = await request(runtime.app).post('/api/v1/auth/login').send({
       email: OWNER_A_EMAIL,
-      password: OWNER_PASSWORD,
+      password: ownerAPassword,
     });
     expect(captchaMissing.status).toBe(403);
     expect(captchaMissing.body.error.message).toMatch(/CAPTCHA/i);
 
     const recovered = await request(runtime.app).post('/api/v1/auth/login').send({
       email: OWNER_A_EMAIL,
-      password: OWNER_PASSWORD,
+      password: ownerAPassword,
       turnstileToken: 'test-pass',
     });
     expect(recovered.status).toBe(200);
@@ -475,7 +467,7 @@ describe('phase 2 identity and tenant isolation', () => {
 
     const loginB = await request(runtime.app).post('/api/v1/auth/login').send({
       email: OWNER_B_EMAIL,
-      password: OWNER_PASSWORD,
+      password: ownerBPassword,
     });
     expect(loginB.status).toBe(200);
 
@@ -517,7 +509,7 @@ describe('phase 2 identity and tenant isolation', () => {
   it('does not give a tenant owner platform authority', async () => {
     const login = await request(runtime.app).post('/api/v1/auth/login').send({
       email: OWNER_A_EMAIL,
-      password: OWNER_PASSWORD,
+      password: ownerAPassword,
     });
     expect(login.status).toBe(200);
 

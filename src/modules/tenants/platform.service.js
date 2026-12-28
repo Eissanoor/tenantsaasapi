@@ -7,10 +7,10 @@ import { MEMBERSHIP_STATUS, TENANT_STATUS, USER_STATUS } from '../../constants/a
 import { conflictError, notFoundError } from '../../core/errors/AppError.js';
 import { listModelPage } from '../../core/query/listPage.js';
 import { withTransaction } from '../../core/transaction/transactionManager.js';
-import { hashPassword, normalizeEmail } from '../../utils/crypto.js';
+import { createTemporaryPassword, hashPassword, normalizeEmail } from '../../utils/crypto.js';
 import { User } from '../auth/user.model.js';
 import { PlatformAdmin } from '../auth/platformAdmin.model.js';
-import { createInvitationToken } from '../auth/auth.service.js';
+import { sendTenantWelcomeEmail } from '../auth/mail.service.js';
 import { BusinessType } from './businessType.model.js';
 import { Module } from './module.model.js';
 import { Tenant } from './tenant.model.js';
@@ -24,10 +24,6 @@ import { writeAudit } from '../reliability/audit.service.js';
 import { allocateSequence } from '../reliability/counter.service.js';
 import { enqueueOutboxEvent } from '../reliability/outbox.service.js';
 import { platformScope, tenantScope } from '../reliability/scope.js';
-
-function exposeInvitation(config, token) {
-  return config.isProduction ? undefined : token;
-}
 
 function publicBusinessType(doc) {
   return {
@@ -211,7 +207,7 @@ export async function listTenants({ query, secret }) {
   });
 }
 
-export async function onboardTenant({ config, body, actor, requestId, idempotencyKey }) {
+export async function onboardTenant({ config, logger, body, actor, requestId, idempotencyKey }) {
   const businessType = await BusinessType.findById(body.businessTypeId);
   if (!businessType || businessType.status !== 'active') {
     throw notFoundError('Business type not found');
@@ -225,7 +221,9 @@ export async function onboardTenant({ config, body, actor, requestId, idempotenc
     throw notFoundError('One or more modules were not found');
   }
 
-  return runIdempotentCommand({
+  let welcomeEmail = null;
+
+  const result = await runIdempotentCommand({
     scope: platformScope(),
     operation: 'platform.tenants.onboard',
     key: idempotencyKey,
@@ -237,8 +235,16 @@ export async function onboardTenant({ config, body, actor, requestId, idempotenc
       }
 
       const email = normalizeEmail(body.owner.email);
-      let owner = await User.findOne({ emailNormalized: email }).session(session);
+      let owner = await User.findOne({ emailNormalized: email }).select('+passwordHash').session(session);
+      let temporaryPassword = null;
+      let existingAccount = false;
+
+      if (owner?.status === USER_STATUS.SUSPENDED) {
+        throw conflictError('The owner account is suspended');
+      }
+
       if (!owner) {
+        temporaryPassword = createTemporaryPassword();
         owner = (
           await User.create(
             [
@@ -246,12 +252,22 @@ export async function onboardTenant({ config, body, actor, requestId, idempotenc
                 name: body.owner.name,
                 emailNormalized: email,
                 phone: body.owner.phone,
-                status: USER_STATUS.INVITED,
+                passwordHash: await hashPassword(temporaryPassword),
+                status: USER_STATUS.ACTIVE,
               },
             ],
             { session },
           )
         )[0];
+      } else if (!owner.passwordHash || owner.status !== USER_STATUS.ACTIVE) {
+        temporaryPassword = createTemporaryPassword();
+        owner.name = body.owner.name || owner.name;
+        owner.phone = body.owner.phone || owner.phone;
+        owner.passwordHash = await hashPassword(temporaryPassword);
+        owner.status = USER_STATUS.ACTIVE;
+        await owner.save({ session });
+      } else {
+        existingAccount = true;
       }
 
       const tenant = (
@@ -313,7 +329,6 @@ export async function onboardTenant({ config, body, actor, requestId, idempotenc
         { session },
       );
 
-      const invitation = await createInvitationToken(config);
       await TenantMembership.create(
         [
           {
@@ -321,9 +336,7 @@ export async function onboardTenant({ config, body, actor, requestId, idempotenc
             userId: owner._id,
             roleId: ownerRole._id,
             allBranches: true,
-            status: MEMBERSHIP_STATUS.INVITED,
-            invitationTokenHash: invitation.tokenHash,
-            invitationExpiresAt: invitation.expiresAt,
+            status: MEMBERSHIP_STATUS.ACTIVE,
           },
         ],
         { session },
@@ -362,8 +375,27 @@ export async function onboardTenant({ config, body, actor, requestId, idempotenc
         owner: {
           id: String(owner._id),
           email: owner.emailNormalized,
+          name: owner.name,
         },
-        invitationToken: exposeInvitation(config, invitation.rawToken),
+        credentialsEmailed: false,
+      };
+
+      welcomeEmail = {
+        to: owner.emailNormalized,
+        ownerName: owner.name,
+        ownerEmail: owner.emailNormalized,
+        ownerPhone: owner.phone || body.owner.phone || null,
+        temporaryPassword,
+        existingAccount,
+        tenantName: tenant.name,
+        tenantCode: tenant.code,
+        tenantSlug: tenant.slug,
+        tenantStatus: tenant.status,
+        businessTypeName: businessType.name,
+        branchName: branch.name,
+        branchCode: branch.code,
+        moduleNames: modules.map((moduleDoc) => moduleDoc.name),
+        loginUrl: config.PUBLIC_APP_URL,
       };
 
       await writeAudit({
@@ -390,6 +422,35 @@ export async function onboardTenant({ config, body, actor, requestId, idempotenc
       return response;
     },
   });
+
+  if (result.replay || !welcomeEmail?.to) {
+    return result;
+  }
+
+  let delivered = false;
+  try {
+    const delivery = await sendTenantWelcomeEmail({
+      config,
+      logger,
+      ...welcomeEmail,
+    });
+    delivered = delivery.delivered;
+  } catch (error) {
+    logger?.error(
+      { event: 'platform.tenants.welcome_failed', to: welcomeEmail.to, err: { message: error.message } },
+      'tenant welcome email failed',
+    );
+    if (config.isProduction) {
+      throw error;
+    }
+  }
+
+  result.data.credentialsEmailed = delivered;
+  if (!config.isProduction && welcomeEmail.temporaryPassword && !delivered) {
+    result.data.temporaryPassword = welcomeEmail.temporaryPassword;
+  }
+
+  return result;
 }
 
 export async function updateTenant({ tenantId, body, actor, requestId }) {
