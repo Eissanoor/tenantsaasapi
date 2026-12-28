@@ -242,6 +242,50 @@ describe('phase 2 identity and tenant isolation', () => {
     expect(updatedBranch.body.data.status).toBe('active');
     branchA2 = updatedBranch.body.data;
 
+    const createdRole = await request(runtime.app)
+      .post('/api/v1/tenant')
+      .set('Authorization', `Bearer ${ownerA.accessToken}`)
+      .set('x-tenant-id', tenantA.tenant.id)
+      .set('Idempotency-Key', 'role-stock-create')
+      .send({
+        method: 'createRole',
+        name: 'Stock',
+        code: 'stock',
+        permissions: ['products.read'],
+      });
+    expect(createdRole.status).toBe(201);
+
+    const updatedRole = await request(runtime.app)
+      .post('/api/v1/tenant')
+      .set('Authorization', `Bearer ${ownerA.accessToken}`)
+      .set('x-tenant-id', tenantA.tenant.id)
+      .send({
+        method: 'updateRole',
+        id: createdRole.body.data.id,
+        name: 'Stock Updated',
+      });
+    expect(updatedRole.status).toBe(200);
+    expect(updatedRole.body.data.name).toBe('Stock Updated');
+
+    const settings = await request(runtime.app)
+      .post('/api/v1/tenant')
+      .set('Authorization', `Bearer ${ownerA.accessToken}`)
+      .set('x-tenant-id', tenantA.tenant.id)
+      .send({ method: 'getSettings' });
+    expect(settings.status).toBe(200);
+
+    const updatedSettings = await request(runtime.app)
+      .post('/api/v1/tenant')
+      .set('Authorization', `Bearer ${ownerA.accessToken}`)
+      .set('x-tenant-id', tenantA.tenant.id)
+      .send({
+        method: 'updateSettings',
+        language: 'en',
+        version: settings.body.data.version,
+      });
+    expect(updatedSettings.status).toBe(200);
+    expect(updatedSettings.body.data.language).toBe('en');
+
     const roles = await request(runtime.app)
       .post('/api/v1/tenant')
       .set('Authorization', `Bearer ${ownerA.accessToken}`)
@@ -269,6 +313,38 @@ describe('phase 2 identity and tenant isolation', () => {
       password: CASHIER_PASSWORD,
     });
     expect(acceptCashier.status).toBe(200);
+
+    const memberships = await request(runtime.app)
+      .post('/api/v1/tenant')
+      .set('Authorization', `Bearer ${ownerA.accessToken}`)
+      .set('x-tenant-id', tenantA.tenant.id)
+      .send({ method: 'listMemberships' });
+    const cashierMembership = memberships.body.data.find((item) => item.user?.email === CASHIER_EMAIL);
+    expect(cashierMembership).toBeTruthy();
+
+    const suspendedMembership = await request(runtime.app)
+      .post('/api/v1/tenant')
+      .set('Authorization', `Bearer ${ownerA.accessToken}`)
+      .set('x-tenant-id', tenantA.tenant.id)
+      .send({
+        method: 'updateMembership',
+        id: cashierMembership.id,
+        status: 'suspended',
+      });
+    expect(suspendedMembership.status).toBe(200);
+    expect(suspendedMembership.body.data.status).toBe('suspended');
+
+    const restoredMembership = await request(runtime.app)
+      .post('/api/v1/tenant')
+      .set('Authorization', `Bearer ${ownerA.accessToken}`)
+      .set('x-tenant-id', tenantA.tenant.id)
+      .send({
+        method: 'updateMembership',
+        id: cashierMembership.id,
+        status: 'active',
+      });
+    expect(restoredMembership.status).toBe(200);
+    expect(restoredMembership.body.data.status).toBe('active');
   });
 
   it('prevents a cashier from granting roles or entering platform routes', async () => {
