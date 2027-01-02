@@ -9,7 +9,7 @@ const PLATFORM_PASSWORD = 'PlatformPass123!';
 const OWNER_A_EMAIL = 'owner-a@tenantsaas.test';
 const OWNER_B_EMAIL = 'owner-b@tenantsaas.test';
 const CASHIER_EMAIL = 'cashier-a@tenantsaas.test';
-const CASHIER_PASSWORD = 'CashierPass123!';
+let cashierPassword;
 
 function totpCode(secret, email) {
   return new OTPAuth.TOTP({
@@ -298,13 +298,12 @@ describe('phase 2 identity and tenant isolation', () => {
         branchIds: [tenantA.branch.id],
       });
     expect(invite.status).toBe(201);
-
-    const acceptCashier = await request(runtime.app).post('/api/v1/auth/invitations/accept').send({
-      token: invite.body.data.invitationToken,
-      name: 'Cashier A',
-      password: CASHIER_PASSWORD,
-    });
-    expect(acceptCashier.status).toBe(200);
+    expect(invite.body.data.credentialsEmailed).toBe(false);
+    expect(invite.body.data.temporaryPassword).toBeTruthy();
+    expect(invite.body.data.membership.status).toBe('active');
+    expect(invite.body.data.membership.role.code).toBe('cashier');
+    expect(invite.body.data.membership.branches[0].id).toBe(tenantA.branch.id);
+    cashierPassword = invite.body.data.temporaryPassword;
 
     const memberships = await request(runtime.app)
       .post('/api/v1/tenant')
@@ -342,7 +341,7 @@ describe('phase 2 identity and tenant isolation', () => {
   it('prevents a cashier from granting roles or entering platform routes', async () => {
     const login = await request(runtime.app).post('/api/v1/auth/login').send({
       email: CASHIER_EMAIL,
-      password: CASHIER_PASSWORD,
+      password: cashierPassword,
     });
     cashierA = login.body.data;
 

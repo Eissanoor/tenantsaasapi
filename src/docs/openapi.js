@@ -191,9 +191,7 @@ A business admin account is created by the superadmin. When the owner email is f
 4. For tenant actions such as \`{ "method": "listBranches" }\`, call **POST /api/v1/tenant** and add header \`x-tenant-id: <tenant id>\`. \`x-branch-id\` is optional.
 5. Ask the owner to change the temporary password after the first login.
 
-Staff still join with **POST /api/v1/auth/invitations/accept**. A business admin token can call tenant routes for that business. Platform routes require a superadmin token.
-
-A business admin token can call tenant routes for that business. Platform routes require a superadmin token.
+Staff are invited with **POST /api/v1/tenant** and \`method: "inviteMembership"\`. The invited member receives an email with username, temporary password, role, and branch details, then signs in with **POST /api/v1/auth/login**. In local development without SMTP, the invite response includes \`temporaryPassword\`. A business admin token can call tenant routes for that business. Platform routes require a superadmin token.
 
 ## Password reset
 

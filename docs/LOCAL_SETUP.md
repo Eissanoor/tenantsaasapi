@@ -52,6 +52,8 @@ Password reset uses a 6-digit OTP. `POST /api/v1/auth/password/reset` checks tha
 
 When `onboardTenant` includes an owner email, the API creates a random password and emails the owner a welcome message with the login details and business information. Without SMTP in local development, the onboard response includes `temporaryPassword` so the owner can sign in from Scalar.
 
+When `inviteMembership` adds a staff member, the API creates a temporary password and emails the username, password, role, branch, and business details. Without SMTP in local development, the invite response includes `temporaryPassword` so the staff member can sign in from Scalar.
+
 ## Replica set notes
 
 A replica set is required before transaction tests. Initialize it and wait until readiness reports `replicaSet: up`.

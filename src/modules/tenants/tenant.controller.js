@@ -16,7 +16,7 @@ import {
   updateSettings,
 } from './tenant.service.js';
 
-export function createTenantController({ config }) {
+export function createTenantController({ config, logger }) {
   const secret = config.ACCESS_TOKEN_SECRET;
 
   return {
@@ -84,6 +84,7 @@ export function createTenantController({ config }) {
     async inviteMembership(req, res) {
       const result = await inviteMembership({
         config,
+        logger,
         tenantContext: req.tenantContext,
         body: req.body,
         requestId: req.requestId,

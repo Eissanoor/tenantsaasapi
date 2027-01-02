@@ -52,7 +52,7 @@ export function createApiV1Router({ config, redisClients, logger }) {
   const router = Router();
   const auth = createAuthController({ config, redisClients, logger });
   const platform = createPlatformController({ config, logger });
-  const tenant = createTenantController({ config });
+  const tenant = createTenantController({ config, logger });
   const requireAuth = authenticate(config);
 
   router.get('/', (_req, res) => {

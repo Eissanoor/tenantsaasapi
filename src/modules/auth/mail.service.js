@@ -220,3 +220,111 @@ export async function sendTenantWelcomeEmail({ config, logger, to, ...details })
     failMessage: 'Unable to send the tenant welcome email',
   });
 }
+
+export function buildMemberInviteEmail({
+  memberName,
+  memberEmail,
+  temporaryPassword,
+  existingAccount,
+  tenantName,
+  tenantCode,
+  roleName,
+  roleCode,
+  allBranches,
+  branchNames,
+  loginUrl,
+}) {
+  const safeName = memberName || 'there';
+  const branches = allBranches
+    ? 'All branches'
+    : (branchNames || []).filter(Boolean).join(', ') || 'Assigned branches';
+  const passwordLine = existingAccount
+    ? 'Sign in with the password already on this account.'
+    : `Temporary password: ${temporaryPassword}`;
+
+  const text = [
+    `Hello ${safeName},`,
+    '',
+    `You have been added to ${tenantName} on tenantSaaS.`,
+    '',
+    'Sign-in details',
+    `Username: ${memberEmail}`,
+    `Email: ${memberEmail}`,
+    passwordLine,
+    '',
+    'Access details',
+    `Business name: ${tenantName}`,
+    tenantCode ? `Business code: ${tenantCode}` : null,
+    `Role: ${roleName}${roleCode ? ` (${roleCode})` : ''}`,
+    `Branch: ${branches}`,
+    loginUrl ? `Sign in: ${loginUrl}` : null,
+    '',
+    existingAccount
+      ? 'Use your existing tenantSaaS password. If you did not expect this email, contact your business administrator.'
+      : 'This password is temporary. Sign in and change it after your first login. Do not share these details.',
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
+
+  const credentialsHtml = existingAccount
+    ? `<p style="margin:0;color:#374151;line-height:1.6;">This email already has a tenantSaaS account. Sign in with your existing password to open this workspace.</p>`
+    : `
+        <p style="margin:0 0 8px;color:#5b6475;font-size:12px;letter-spacing:0.04em;text-transform:uppercase;">Temporary password</p>
+        <p style="margin:0;font-family:Consolas,Monaco,monospace;font-size:22px;letter-spacing:0.08em;font-weight:700;color:#111827;">${escapeHtml(temporaryPassword)}</p>
+        <p style="margin:12px 0 0;color:#6b7280;font-size:13px;line-height:1.5;">Change this password after you sign in. Do not share it.</p>
+      `;
+
+  const html = `
+    <div style="font-family:Arial,sans-serif;background:#f4f6fb;padding:28px 16px;">
+      <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e6e8ef;">
+        <div style="background:#111827;padding:28px 32px;">
+          <p style="margin:0 0 8px;color:#93c5fd;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;">tenantSaaS</p>
+          <h1 style="margin:0;font-size:24px;line-height:1.3;color:#ffffff;">You have been added to ${escapeHtml(tenantName)}</h1>
+        </div>
+        <div style="padding:32px;">
+          <p style="margin:0 0 16px;color:#374151;line-height:1.6;">Hello ${escapeHtml(safeName)}, your staff account is ready. Use the details below to sign in.</p>
+          <div style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:12px;padding:20px;margin:0 0 24px;">
+            <p style="margin:0 0 8px;color:#5b6475;font-size:12px;letter-spacing:0.04em;text-transform:uppercase;">Username</p>
+            <p style="margin:0 0 16px;font-size:16px;font-weight:700;color:#111827;">${escapeHtml(memberEmail)}</p>
+            ${credentialsHtml}
+          </div>
+          <p style="margin:0 0 12px;color:#111827;font-size:15px;font-weight:700;">Access details</p>
+          <table style="width:100%;border-collapse:collapse;margin:0 0 24px;">
+            ${detailRow('Business name', tenantName)}
+            ${detailRow('Business code', tenantCode)}
+            ${detailRow('Role', roleCode ? `${roleName} (${roleCode})` : roleName)}
+            ${detailRow('Branch', branches)}
+          </table>
+          ${
+            loginUrl
+              ? `<p style="margin:0 0 24px;"><a href="${escapeHtml(loginUrl)}" style="display:inline-block;background:#111827;color:#ffffff;text-decoration:none;padding:12px 18px;border-radius:10px;font-size:14px;font-weight:700;">Open tenantSaaS</a></p>`
+              : ''
+          }
+          <p style="margin:0;color:#6b7280;font-size:13px;line-height:1.6;">Keep this email private. If you did not expect this invitation, contact your business administrator.</p>
+        </div>
+      </div>
+    </div>
+  `.trim();
+
+  return {
+    subject: existingAccount
+      ? `You have been added to ${tenantName}`
+      : `Your ${tenantName} login details for tenantSaaS`,
+    text,
+    html,
+  };
+}
+
+export async function sendMemberInviteEmail({ config, logger, to, ...details }) {
+  const message = buildMemberInviteEmail(details);
+  return deliverMail({
+    config,
+    logger,
+    to,
+    message,
+    previewEvent: 'tenant.memberships.invite_preview',
+    sentEvent: 'tenant.memberships.invite_sent',
+    failedEvent: 'tenant.memberships.invite_failed',
+    failMessage: 'Unable to send the member invitation email',
+  });
+}

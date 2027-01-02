@@ -268,14 +268,11 @@ After repeated failures, include \`turnstileToken: "dev-pass"\` in local develop
     tag: 'Auth',
     summary: 'Accept a business admin or staff invitation',
     description: `
-Staff first-time setup.
+This route is kept for older invited accounts.
 
-1. A business admin invites staff with POST /api/v1/tenant and \`method: "inviteMembership"\`.
-2. In development, copy \`invitationToken\` from that response.
-3. Send the token, the staff name, and a password of at least 10 characters.
-4. Then login with POST /api/v1/auth/login using the staff email and that password.
+New staff invites no longer need this step. \`inviteMembership\` creates a temporary password, emails the username, password, role, and branch details, and the staff member signs in with POST /api/v1/auth/login.
 
-If the email already has an active account, accept the invitation after signing in, and omit \`password\`. Tenant owners receive a temporary password by email from \`onboardTenant\` and do not use this invitation step.
+If an older invitation token is still pending, send the token, the staff name, and a password of at least 10 characters. If the email already has an active account, accept the invitation after signing in, and omit \`password\`.
     `.trim(),
     public: true,
   },
@@ -410,7 +407,7 @@ Business admin and staff use this one endpoint. Send the Bearer token, header \`
 - \`updateBranch\` — \`id\` plus fields to change
 - \`createRole\` — \`name\`, \`code\`, \`permissions\`; requires \`Idempotency-Key\`
 - \`updateRole\` — \`id\` plus fields to change
-- \`inviteMembership\` — \`email\`, \`roleId\`; requires \`Idempotency-Key\`
+- \`inviteMembership\` — \`email\`, \`roleId\`, and \`branchIds\` or \`allBranches\`; requires \`Idempotency-Key\`. A temporary password is created and emailed with the username, role, and branch details. Local development without SMTP returns \`temporaryPassword\`.
 - \`updateMembership\` — \`id\` plus fields to change
 - \`getSettings\`
 - \`updateSettings\` — settings fields and optional \`version\`

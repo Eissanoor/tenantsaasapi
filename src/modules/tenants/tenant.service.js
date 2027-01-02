@@ -9,9 +9,9 @@ import {
 import { listModelPage } from '../../core/query/listPage.js';
 import { withTransaction } from '../../core/transaction/transactionManager.js';
 import { tenantFilter } from '../../core/repository/scopedQuery.js';
-import { normalizeEmail } from '../../utils/crypto.js';
+import { createTemporaryPassword, hashPassword, normalizeEmail } from '../../utils/crypto.js';
 import { User } from '../auth/user.model.js';
-import { createInvitationToken } from '../auth/auth.service.js';
+import { sendMemberInviteEmail } from '../auth/mail.service.js';
 import { Branch } from './branch.model.js';
 import { TenantSettings } from './tenantSettings.model.js';
 import { Tenant } from './tenant.model.js';
@@ -366,12 +366,15 @@ export async function listMemberships(tenantContext, query, secret) {
 
 export async function inviteMembership({
   config,
+  logger,
   tenantContext,
   body,
   requestId,
   idempotencyKey,
 }) {
-  return runIdempotentCommand({
+  let inviteEmail = null;
+
+  const result = await runIdempotentCommand({
     scope: tenantScope(tenantContext.tenant._id),
     operation: 'tenant.memberships.invite',
     key: idempotencyKey,
@@ -398,20 +401,37 @@ export async function inviteMembership({
       await assertBranchIdsBelongToTenant(tenantContext.tenant._id, branchIds);
 
       const email = normalizeEmail(body.email);
-      let user = await User.findOne({ emailNormalized: email }).session(session);
+      let user = await User.findOne({ emailNormalized: email }).select('+passwordHash').session(session);
+      let temporaryPassword = null;
+      let existingAccount = false;
+
+      if (user?.status === USER_STATUS.SUSPENDED) {
+        throw conflictError('This account is suspended');
+      }
+
       if (!user) {
+        temporaryPassword = createTemporaryPassword();
         user = (
           await User.create(
             [
               {
                 name: body.name || email,
                 emailNormalized: email,
-                status: USER_STATUS.INVITED,
+                passwordHash: await hashPassword(temporaryPassword),
+                status: USER_STATUS.ACTIVE,
               },
             ],
             { session },
           )
         )[0];
+      } else if (!user.passwordHash || user.status !== USER_STATUS.ACTIVE) {
+        temporaryPassword = createTemporaryPassword();
+        user.name = body.name || user.name;
+        user.passwordHash = await hashPassword(temporaryPassword);
+        user.status = USER_STATUS.ACTIVE;
+        await user.save({ session });
+      } else {
+        existingAccount = true;
       }
 
       const existing = await TenantMembership.findOne(
@@ -421,7 +441,6 @@ export async function inviteMembership({
         throw conflictError('This user already has a membership in the tenant');
       }
 
-      const invitation = await createInvitationToken(config);
       const membership = (
         await TenantMembership.create(
           [
@@ -431,14 +450,18 @@ export async function inviteMembership({
               roleId: role._id,
               allBranches,
               branchIds,
-              status: MEMBERSHIP_STATUS.INVITED,
-              invitationTokenHash: invitation.tokenHash,
-              invitationExpiresAt: invitation.expiresAt,
+              status: MEMBERSHIP_STATUS.ACTIVE,
             },
           ],
           { session },
         )
       )[0];
+
+      const branchDocs = allBranches
+        ? await Branch.find(tenantFilter(tenantContext.tenant._id, { status: 'active' })).session(session)
+        : await Branch.find(
+            tenantFilter(tenantContext.tenant._id, { _id: { $in: branchIds }, status: 'active' }),
+          ).session(session);
 
       const response = {
         membership: {
@@ -446,8 +469,35 @@ export async function inviteMembership({
           status: membership.status,
           userId: String(user._id),
           email,
+          name: user.name,
+          role: {
+            id: String(role._id),
+            name: role.name,
+            code: role.code,
+          },
+          allBranches,
+          branches: branchDocs.map((branch) => ({
+            id: String(branch._id),
+            name: branch.name,
+            code: branch.code,
+          })),
         },
-        invitationToken: config.isProduction ? undefined : invitation.rawToken,
+        credentialsEmailed: false,
+      };
+
+      inviteEmail = {
+        to: email,
+        memberName: user.name,
+        memberEmail: email,
+        temporaryPassword,
+        existingAccount,
+        tenantName: tenantContext.tenant.name,
+        tenantCode: tenantContext.tenant.code,
+        roleName: role.name,
+        roleCode: role.code,
+        allBranches,
+        branchNames: branchDocs.map((branch) => `${branch.name} (${branch.code})`),
+        loginUrl: config.PUBLIC_APP_URL,
       };
 
       await writeAudit({
@@ -473,6 +523,35 @@ export async function inviteMembership({
       return response;
     },
   });
+
+  if (result.replay || !inviteEmail?.to) {
+    return result;
+  }
+
+  let delivered = false;
+  try {
+    const delivery = await sendMemberInviteEmail({
+      config,
+      logger,
+      ...inviteEmail,
+    });
+    delivered = delivery.delivered;
+  } catch (error) {
+    logger?.error(
+      { event: 'tenant.memberships.invite_failed', to: inviteEmail.to, err: { message: error.message } },
+      'member invitation email failed',
+    );
+    if (config.isProduction) {
+      throw error;
+    }
+  }
+
+  result.data.credentialsEmailed = delivered;
+  if (!config.isProduction && inviteEmail.temporaryPassword && !delivered) {
+    result.data.temporaryPassword = inviteEmail.temporaryPassword;
+  }
+
+  return result;
 }
 
 export async function updateMembership({ tenantContext, membershipId, body, requestId }) {
