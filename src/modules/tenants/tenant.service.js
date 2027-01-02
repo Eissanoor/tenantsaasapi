@@ -215,6 +215,14 @@ export async function updateBranch({ tenantContext, branchId, body, requestId })
       after: response,
       session,
     });
+    await enqueueOutboxEvent({
+      scope: tenantScope(tenantContext.tenant._id),
+      eventType: 'branch.updated',
+      aggregateType: 'Branch',
+      aggregateId: branchId,
+      payload: { tenantId: String(tenantContext.tenant._id), branchId: String(branchId) },
+      session,
+    });
     return response;
   });
 }
@@ -318,6 +326,14 @@ export async function updateRole({ tenantContext, roleId, body, requestId }) {
       requestId,
       before,
       after: response,
+      session,
+    });
+    await enqueueOutboxEvent({
+      scope: tenantScope(tenantContext.tenant._id),
+      eventType: 'role.updated',
+      aggregateType: 'Role',
+      aggregateId: role._id,
+      payload: { tenantId: String(tenantContext.tenant._id), roleId: String(role._id) },
       session,
     });
     return response;
@@ -516,7 +532,7 @@ export async function inviteMembership({
         eventType: 'membership.invited',
         aggregateType: 'TenantMembership',
         aggregateId: membership._id,
-        payload: { membershipId: String(membership._id) },
+        payload: { membershipId: String(membership._id), userId: String(user._id) },
         session,
       });
 
@@ -632,6 +648,19 @@ export async function updateMembership({ tenantContext, membershipId, body, requ
       resourceId: membership._id,
       requestId,
       after: response,
+      session,
+    });
+
+    await enqueueOutboxEvent({
+      scope: tenantScope(tenantContext.tenant._id),
+      eventType: 'membership.updated',
+      aggregateType: 'TenantMembership',
+      aggregateId: membership._id,
+      payload: {
+        tenantId: String(tenantContext.tenant._id),
+        membershipId: String(membership._id),
+        userId: String(membership.userId),
+      },
       session,
     });
 

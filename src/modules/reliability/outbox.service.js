@@ -7,8 +7,9 @@ import {
 import { withTransaction } from '../../core/transaction/transactionManager.js';
 import { OutboxEvent } from './outboxEvent.model.js';
 import { ProcessedEvent } from './processedEvent.model.js';
+import { invalidateFromEvent } from '../cache/invalidation.js';
 
-const CONSUMERS = ['reliability.projection'];
+const CONSUMERS = ['reliability.projection', 'cache.invalidate'];
 
 export function assertWorkerScope(event) {
   if (!event?.scopeType || !event?.scopeKey) {
@@ -79,11 +80,15 @@ export async function claimOutboxBatch({ limit = 10, now = new Date() } = {}) {
   return claimed;
 }
 
-async function runConsumer({ event, consumer, session, fail }) {
+async function runConsumer({ event, consumer, session, fail, cache }) {
   assertWorkerScope(event);
 
   if (fail) {
     throw new Error('forced consumer failure');
+  }
+
+  if (consumer === 'cache.invalidate') {
+    await invalidateFromEvent(event, cache);
   }
 
   const existing = await ProcessedEvent.findOne({
@@ -112,11 +117,11 @@ async function runConsumer({ event, consumer, session, fail }) {
   );
 }
 
-export async function processClaimedEvent(event, { fail = false } = {}) {
+export async function processClaimedEvent(event, { fail = false, cache } = {}) {
   try {
     await withTransaction(async (session) => {
       for (const consumer of CONSUMERS) {
-        await runConsumer({ event, consumer, session, fail });
+        await runConsumer({ event, consumer, session, fail, cache });
       }
 
       await OutboxEvent.updateOne(

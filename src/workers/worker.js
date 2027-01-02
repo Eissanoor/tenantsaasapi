@@ -4,6 +4,7 @@ import { createLogger } from '../config/logger.js';
 import { connectDatabase, disconnectDatabase } from '../infrastructure/database/connection.js';
 import { connectRedis, disconnectRedis } from '../infrastructure/redis/clients.js';
 import { processOutboxBatch } from '../modules/reliability/outbox.service.js';
+import { createCacheManager } from '../core/cache/cacheManager.js';
 
 const POLL_MS = 1000;
 
@@ -13,6 +14,7 @@ export async function startWorker({ envSource } = {}) {
 
   await connectDatabase(config.MONGODB_URI, logger);
   const redisClients = await connectRedis(config, logger);
+  const cache = createCacheManager({ redis: redisClients.cache, logger });
 
   let running = true;
   logger.info('outbox worker started');
@@ -20,7 +22,7 @@ export async function startWorker({ envSource } = {}) {
   const loop = (async () => {
     while (running) {
       try {
-        const result = await processOutboxBatch({ limit: 10 });
+        const result = await processOutboxBatch({ limit: 10, cache });
         if (result.claimed) {
           logger.info({ claimed: result.claimed }, 'processed outbox batch');
         }

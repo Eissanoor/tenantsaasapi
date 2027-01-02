@@ -213,6 +213,7 @@ Access tokens expire (default 10 minutes). Call **POST /api/v1/auth/refresh** wi
 - \`x-branch-id\` — optional branch scope
 - \`x-csrf-token\` — refresh and logout
 - \`Idempotency-Key\` — required when \`method\` is \`onboardTenant\`, \`createBranch\`, \`createRole\`, or \`inviteMembership\`
+- \`x-cache\` — response header on cached reads: \`HIT\`, \`MISS\`, \`WAIT\`, \`FALLBACK\`, or \`BYPASS\`
 
 After repeated failed logins, send \`turnstileToken: "dev-pass"\` in local development.
 `.trim();
@@ -224,7 +225,7 @@ export function generateOpenApiDocument() {
     openapi: '3.1.0',
     info: {
       title: 'tenantSaaS Backend API',
-      version: '0.3.0',
+      version: '0.4.0',
       description: API_DESCRIPTION,
     },
     servers: [{ url: '/' }],

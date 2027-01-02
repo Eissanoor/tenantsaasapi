@@ -1,4 +1,6 @@
 import { sendSuccess } from '../../core/response/apiResponse.js';
+import { sendCached } from '../../core/cache/respond.js';
+import { invalidateAfterCommit } from '../cache/invalidation.js';
 import { listAuditLogs } from '../reliability/audit.service.js';
 import { platformScope } from '../reliability/scope.js';
 import {
@@ -22,17 +24,25 @@ function actorFrom(req) {
   return { userId: req.auth.user._id };
 }
 
-export function createPlatformController({ config, logger }) {
+export function createPlatformController({ config, logger, cache, realtime }) {
   const secret = config.ACCESS_TOKEN_SECRET;
 
   return {
     async listBusinessTypes(req, res) {
-      const page = await listBusinessTypes({ query: req.query, secret });
-      sendSuccess(res, { data: page.items, meta: page.meta });
+      await sendCached(req, res, cache, {
+        domain: 'businessTypes',
+        namespace: 'platform:businessTypes',
+        query: req.query,
+        loader: () => listBusinessTypes({ query: req.query, secret }),
+        metaFrom: 'page',
+      });
     },
 
     async createBusinessType(req, res) {
       const created = await createBusinessType(req.body);
+      await invalidateAfterCommit(cache, ['platform:businessTypes'], realtime, {
+        userId: req.auth.user._id,
+      });
       sendSuccess(res, { data: publicBusinessType(created), statusCode: 201 });
     },
 
@@ -43,16 +53,27 @@ export function createPlatformController({ config, logger }) {
         actor: actorFrom(req),
         requestId: req.requestId,
       });
+      await invalidateAfterCommit(cache, ['platform:businessTypes'], realtime, {
+        userId: req.auth.user._id,
+      });
       sendSuccess(res, { data: publicBusinessType(updated) });
     },
 
     async listModules(req, res) {
-      const page = await listModules({ query: req.query, secret });
-      sendSuccess(res, { data: page.items, meta: page.meta });
+      await sendCached(req, res, cache, {
+        domain: 'modules',
+        namespace: 'platform:modules',
+        query: req.query,
+        loader: () => listModules({ query: req.query, secret }),
+        metaFrom: 'page',
+      });
     },
 
     async createModule(req, res) {
       const created = await createModule(req.body);
+      await invalidateAfterCommit(cache, ['platform:modules'], realtime, {
+        userId: req.auth.user._id,
+      });
       sendSuccess(res, { data: publicModule(created), statusCode: 201 });
     },
 
@@ -63,12 +84,20 @@ export function createPlatformController({ config, logger }) {
         actor: actorFrom(req),
         requestId: req.requestId,
       });
+      await invalidateAfterCommit(cache, ['platform:modules'], realtime, {
+        userId: req.auth.user._id,
+      });
       sendSuccess(res, { data: publicModule(updated) });
     },
 
     async listTenants(req, res) {
-      const page = await listTenants({ query: req.query, secret });
-      sendSuccess(res, { data: page.items, meta: page.meta });
+      await sendCached(req, res, cache, {
+        domain: 'tenants',
+        namespace: 'platform:tenants',
+        query: req.query,
+        loader: () => listTenants({ query: req.query, secret }),
+        metaFrom: 'page',
+      });
     },
 
     async onboardTenant(req, res) {
@@ -80,6 +109,12 @@ export function createPlatformController({ config, logger }) {
         requestId: req.requestId,
         idempotencyKey: req.idempotencyKey,
       });
+      await invalidateAfterCommit(
+        cache,
+        ['platform:tenants', `tenant:${result.data.tenant.id}:bootstrap`],
+        realtime,
+        { tenantId: result.data.tenant.id },
+      );
       sendSuccess(res, { data: result.data, statusCode: result.statusCode });
     },
 
@@ -90,6 +125,12 @@ export function createPlatformController({ config, logger }) {
         actor: actorFrom(req),
         requestId: req.requestId,
       });
+      await invalidateAfterCommit(
+        cache,
+        ['platform:tenants', `tenant:${req.params.tenantId}:bootstrap`],
+        realtime,
+        { tenantId: req.params.tenantId },
+      );
       sendSuccess(res, { data: publicTenant(tenant) });
     },
 
@@ -99,6 +140,12 @@ export function createPlatformController({ config, logger }) {
         actor: actorFrom(req),
         requestId: req.requestId,
       });
+      await invalidateAfterCommit(
+        cache,
+        ['platform:tenants', `tenant:${req.params.tenantId}:bootstrap`],
+        realtime,
+        { tenantId: req.params.tenantId },
+      );
       sendSuccess(res, { data: publicTenant(tenant) });
     },
 
@@ -118,6 +165,10 @@ export function createPlatformController({ config, logger }) {
         secret,
       });
       sendSuccess(res, { data: page.items, meta: page.meta });
+    },
+
+    async cacheMetrics(_req, res) {
+      sendSuccess(res, { data: cache.metrics() });
     },
   };
 }

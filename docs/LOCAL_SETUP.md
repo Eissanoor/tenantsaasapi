@@ -1,6 +1,6 @@
 # Local backend setup
 
-This backend is a JavaScript ES-module Express API. Phase 1 starts the process, validates configuration, and exposes health and documentation routes. Phase 2 adds identity, tenant onboarding, and scoped session bootstrap. Phase 3 adds idempotent commands, audit logs, counters, and a transactional outbox worker.
+This backend is a JavaScript ES-module Express API. Phase 1 starts the process, validates configuration, and exposes health and documentation routes. Phase 2 adds identity, tenant onboarding, and scoped session bootstrap. Phase 3 adds idempotent commands, audit logs, counters, and a transactional outbox worker. Phase 4 adds scoped Redis caching, cache metrics, and outbox invalidation.
 
 ## Requirements
 
@@ -44,7 +44,7 @@ Then open:
 
 `npm run seed:platform-admin` reads `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD` from the environment. There is no public signup and no default production password. Local development login returns `accessToken` from that email and password. Test and production platform login still require MFA.
 
-Platform and tenant work uses two endpoints: `POST /api/v1/platform` and `POST /api/v1/tenant`. The client sends `method` in the JSON body. Create methods such as `onboardTenant` and `createBranch` require an `Idempotency-Key` header. Repeating the same key and body returns the original result. `npm run worker` publishes outbox events after the API process is running.
+Platform and tenant work uses two endpoints: `POST /api/v1/platform` and `POST /api/v1/tenant`. The client sends `method` in the JSON body. Create methods such as `onboardTenant` and `createBranch` require an `Idempotency-Key` header. Repeating the same key and body returns the original result. `npm run worker` publishes outbox events after the API process is running and invalidates cache namespaces from those events. Cached reads return `x-cache: HIT` or `MISS`. Cache policies are documented in `docs/cache-policies.md`.
 
 Local Turnstile uses the `local-dev` secret. After repeated failed logins, send `turnstileToken: "dev-pass"`.
 

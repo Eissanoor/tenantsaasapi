@@ -47,4 +47,8 @@ export const PLATFORM_ACTIONS = {
     permission: 'platform.tenants.read',
     handler: 'listAuditLogs',
   },
+  cacheMetrics: {
+    permission: 'platform.tenants.read',
+    handler: 'cacheMetrics',
+  },
 };

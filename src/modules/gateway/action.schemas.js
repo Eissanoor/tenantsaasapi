@@ -41,6 +41,7 @@ export const platformActionSchema = z.discriminatedUnion('method', [
   z.object({ method: z.literal('suspendTenant'), tenantId: objectId }),
   platformAdminCreateSchema.extend({ method: z.literal('createAdmin') }),
   z.object({ method: z.literal('listAuditLogs'), ...listFields }),
+  z.object({ method: z.literal('cacheMetrics') }),
 ]);
 
 export const tenantActionSchema = z.discriminatedUnion('method', [

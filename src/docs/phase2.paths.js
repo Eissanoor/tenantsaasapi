@@ -39,6 +39,7 @@ const bodies = {
       'suspendTenant',
       'createAdmin',
       'listAuditLogs',
+      'cacheMetrics',
     ]),
     id: objectId.optional(),
     name: z.string().optional(),
@@ -377,6 +378,7 @@ Superadmin only. One endpoint for every platform action. Send the Bearer token a
 
 **Methods**
 - \`listBusinessTypes\`, \`listModules\`, \`listTenants\`, \`listAuditLogs\` — optional \`limit\`, \`cursor\`, \`search\`, \`sort\`, \`status\`
+- \`cacheMetrics\` — cache hit/miss counters for this process
 - \`createBusinessType\` — \`name\`, \`code\`, optional \`description\`, \`defaultModuleIds\`
 - \`updateBusinessType\` — \`id\` plus fields to change
 - \`createModule\` — \`name\`, \`code\`, optional \`permissions\`, \`dependencyIds\`

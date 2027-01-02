@@ -290,13 +290,13 @@ describe('phase 3 reliability engines', () => {
     const recovered = await processOutboxBatch();
     expect(recovered.claimed).toBeGreaterThan(0);
     expect((await OutboxEvent.findById(event._id)).state).toBe(OUTBOX_STATE.PUBLISHED);
-    expect(await ProcessedEvent.countDocuments({ eventId: event._id })).toBe(1);
+    expect(await ProcessedEvent.countDocuments({ eventId: event._id })).toBe(2);
 
     await OutboxEvent.updateOne(
       { _id: event._id },
       { $set: { state: OUTBOX_STATE.PENDING, availableAt: new Date(), leaseUntil: null } },
     );
     await processOutboxBatch();
-    expect(await ProcessedEvent.countDocuments({ eventId: event._id })).toBe(1);
+    expect(await ProcessedEvent.countDocuments({ eventId: event._id })).toBe(2);
   });
 });

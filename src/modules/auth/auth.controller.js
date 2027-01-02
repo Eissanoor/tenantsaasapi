@@ -9,7 +9,9 @@ import {
   refreshSession,
   requestPasswordReset,
 } from './auth.service.js';
-import { getBootstrap, readScopeHeaders } from './session.service.js';
+import { getBootstrap, readScopeHeaders, resolveBootstrapScope } from './session.service.js';
+import { cachePolicies } from '../../config/cachePolicies.js';
+import { visibilityFingerprint } from '../../core/cache/visibility.js';
 import {
   clearAuthCookies,
   listActiveSessions,
@@ -29,7 +31,7 @@ function cookieHelpers(res, config) {
   };
 }
 
-export function createAuthController({ config, redisClients, logger }) {
+export function createAuthController({ config, redisClients, logger, cache }) {
   return {
     async login(req, res) {
       const data = await login({
@@ -131,12 +133,43 @@ export function createAuthController({ config, redisClients, logger }) {
 
     async bootstrap(req, res) {
       const scope = readScopeHeaders(req);
-      const data = await getBootstrap({
+      const authorized = await resolveBootstrapScope({
         auth: req.auth,
         tenantId: scope.tenantId,
         branchId: scope.branchId,
       });
-      sendSuccess(res, { data });
+      const tenantContext = authorized.tenantContext;
+      const namespace = tenantContext
+        ? `tenant:${authorized.tenantId}:bootstrap`
+        : `user:${req.auth.user._id}:bootstrap`;
+      const visibility = tenantContext
+        ? visibilityFingerprint({
+            userId: req.auth.user._id,
+            permissions: tenantContext.permissions,
+            allBranches: tenantContext.membership?.allBranches,
+            branchIds: tenantContext.membership?.branchIds,
+            membershipVersion: tenantContext.membership?.authVersion,
+            roleId: tenantContext.role?._id,
+          })
+        : visibilityFingerprint({
+            userId: req.auth.user._id,
+            permissions: req.auth.platformAdmin?.permissions || [],
+          });
+
+      const result = await cache.getOrLoad({
+        namespace,
+        visibility: `${visibility}:${req.auth.user.authVersion}:${authorized.branchId || 'none'}`,
+        query: { tenantId: authorized.tenantId, branchId: authorized.branchId },
+        policy: cachePolicies.bootstrap,
+        loader: () =>
+          getBootstrap({
+            auth: req.auth,
+            tenantId: scope.tenantId,
+            branchId: scope.branchId,
+          }),
+      });
+      res.setHeader('x-cache', result.cache);
+      sendSuccess(res, { data: result.value });
     },
 
     async switchWorkspace(req, res) {

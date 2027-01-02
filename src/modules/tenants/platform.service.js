@@ -65,12 +65,22 @@ export async function createBusinessType(body) {
     throw conflictError('Business type code already exists');
   }
 
-  return BusinessType.create({
+  const created = await BusinessType.create({
     name: body.name,
     code: body.code.toLowerCase(),
     description: body.description,
     defaultModuleIds: body.defaultModuleIds || [],
   });
+
+  await enqueueOutboxEvent({
+    scope: platformScope(),
+    eventType: 'businessType.created',
+    aggregateType: 'BusinessType',
+    aggregateId: created._id,
+    payload: { businessTypeId: String(created._id) },
+  });
+
+  return created;
 }
 
 export async function listBusinessTypes({ query, secret }) {
@@ -121,6 +131,15 @@ export async function updateBusinessType({ id, body, actor, requestId }) {
       session,
     });
 
+    await enqueueOutboxEvent({
+      scope: platformScope(),
+      eventType: 'businessType.updated',
+      aggregateType: 'BusinessType',
+      aggregateId: businessType._id,
+      payload: { businessTypeId: String(businessType._id) },
+      session,
+    });
+
     return businessType;
   });
 }
@@ -131,12 +150,22 @@ export async function createModule(body) {
     throw conflictError('Module code already exists');
   }
 
-  return Module.create({
+  const created = await Module.create({
     name: body.name,
     code: body.code.toLowerCase(),
     permissions: body.permissions || [],
     dependencyIds: body.dependencyIds || [],
   });
+
+  await enqueueOutboxEvent({
+    scope: platformScope(),
+    eventType: 'module.created',
+    aggregateType: 'Module',
+    aggregateId: created._id,
+    payload: { moduleId: String(created._id) },
+  });
+
+  return created;
 }
 
 export async function listModules({ query, secret }) {
@@ -187,6 +216,15 @@ export async function updateModule({ id, body, actor, requestId }) {
       requestId,
       before,
       after,
+      session,
+    });
+
+    await enqueueOutboxEvent({
+      scope: platformScope(),
+      eventType: 'module.updated',
+      aggregateType: 'Module',
+      aggregateId: moduleDoc._id,
+      payload: { moduleId: String(moduleDoc._id) },
       session,
     });
 
@@ -485,6 +523,15 @@ export async function updateTenant({ tenantId, body, actor, requestId }) {
       requestId,
       before,
       after,
+      session,
+    });
+
+    await enqueueOutboxEvent({
+      scope: tenantScope(tenant._id),
+      eventType: 'tenant.updated',
+      aggregateType: 'Tenant',
+      aggregateId: tenant._id,
+      payload: { tenantId: String(tenant._id) },
       session,
     });
 

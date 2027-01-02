@@ -11,6 +11,8 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { createApiV1Router } from './routes/api.v1.routes.js';
 import { createSystemRouter } from './routes/system.routes.js';
 import { generateOpenApiDocument } from './docs/openapi.js';
+import { createCacheManager } from './core/cache/cacheManager.js';
+import { createRealtimeHub } from './core/realtime/hub.js';
 
 function createHelmetMiddleware(config) {
   if (!config.DOCS_ENABLED) {
@@ -37,9 +39,14 @@ function createHelmetMiddleware(config) {
   });
 }
 
-export function createApp({ config, logger, redisClients }) {
+export function createApp({ config, logger, redisClients, cache, realtime }) {
   const app = express();
   const openApiDocument = generateOpenApiDocument();
+  const cacheManager = cache || createCacheManager({ redis: redisClients?.cache, logger });
+  const realtimeHub = realtime || createRealtimeHub();
+
+  app.locals.cache = cacheManager;
+  app.locals.realtime = realtimeHub;
 
   app.disable('x-powered-by');
   app.set('trust proxy', config.TRUST_PROXY ? 1 : false);
@@ -75,6 +82,7 @@ export function createApp({ config, logger, redisClients }) {
         'x-request-id',
         'Idempotency-Key',
       ],
+      exposedHeaders: ['x-cache', 'x-request-id'],
     }),
   );
   app.use(compression());
@@ -83,7 +91,10 @@ export function createApp({ config, logger, redisClients }) {
   app.use(cookieParser());
 
   app.use(createSystemRouter(redisClients));
-  app.use(config.API_PREFIX, createApiV1Router({ config, redisClients, logger }));
+  app.use(
+    config.API_PREFIX,
+    createApiV1Router({ config, redisClients, logger, cache: cacheManager, realtime: realtimeHub }),
+  );
 
   if (config.DOCS_ENABLED) {
     app.get('/openapi.json', (_req, res) => {

@@ -85,6 +85,43 @@ export async function resolveTenantContext({ auth, tenantId, branchId }) {
   };
 }
 
+export async function resolveBootstrapScope({ auth, tenantId, branchId }) {
+  if (tenantId) {
+    const tenantContext = await resolveTenantContext({ auth, tenantId, branchId });
+    return {
+      tenantContext,
+      tenantId: String(tenantContext.tenant._id),
+      branchId: branchId || null,
+    };
+  }
+
+  const memberships = await TenantMembership.find({
+    userId: auth.user._id,
+    status: MEMBERSHIP_STATUS.ACTIVE,
+  }).lean();
+
+  const tenants = await Tenant.find({
+    _id: { $in: memberships.map((item) => item.tenantId) },
+    status: TENANT_STATUS.ACTIVE,
+  }).lean();
+
+  if (!tenants[0]) {
+    return { tenantContext: null, tenantId: null, branchId: branchId || null };
+  }
+
+  const tenantContext = await resolveTenantContext({
+    auth,
+    tenantId: tenants[0]._id,
+    branchId,
+  });
+
+  return {
+    tenantContext,
+    tenantId: String(tenantContext.tenant._id),
+    branchId: branchId || null,
+  };
+}
+
 export async function getBootstrap({ auth, tenantId, branchId }) {
   const memberships = await TenantMembership.find({
     userId: auth.user._id,

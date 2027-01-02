@@ -3,7 +3,7 @@
 - [x] Phase 01 — foundation
 - [x] Phase 02 — identity and tenant management
 - [x] Phase 03 — reliability
-- [ ] Phase 04 — Redis cache management
+- [x] Phase 04 — Redis cache management
 - [ ] Phase 05 — product and master data
 - [ ] Phase 06 — inventory and warehouse
 - [ ] Phase 07 — accounting and finance
@@ -116,4 +116,35 @@
   - `npm run worker` must be running for outbox events to publish. Cache invalidation from those events is Phase 4.
   - Stock and journals are still out of scope.
   - Docker is still unavailable on this workstation.
-- Review/approval: waiting for Phase 3 gate review. Phase 4 has not started.
+- Review/approval: Phase 3 was implemented and later Phase 4 was requested.
+
+## Phase 04 — Redis cache management
+
+- Status: implemented, waiting for gate review
+- Models: none
+- Changed files: CacheManager, cache policies, visibility keys, scoped invalidation, realtime hub, bootstrap/list/get caching, outbox `cache.invalidate` consumer, OpenAPI/Scalar docs, cache tests
+- OpenAPI paths: existing gateway routes. Cached reads return `x-cache`. Platform method `cacheMetrics` reports hit/miss counters. Contract version `0.4.0`.
+- Permissions: cache is read only after existing auth and tenant checks. `cacheMetrics` uses `platform.tenants.read`.
+- Commands run:
+  - `npm run lint` — passed
+  - `npm run test` — 8 files, 33 tests passed
+  - `npm run test:integration` — 8 files, 33 tests passed
+  - `npm run docs:generate` — wrote Phase 4 OpenAPI contract `0.4.0`
+- Isolation/security verification:
+  - Tenant A and tenant B branch lists do not share a cached response
+  - Tenant B cannot read tenant A's branch id after that branch was cached
+  - Cashier branch list is not served from the owner cache
+  - Cached bootstrap is denied after membership suspension
+  - Stampede shares one loader; version race skips SET; Redis outage uses bounded fallback
+  - Stock, money, auth payloads, and audit logs are not cached
+- Runtime evidence:
+  - `GET /health/ready` returned 200 with cache, queue, and security Redis up
+  - Live `/openapi.json` reported version `0.4.0`
+  - Scalar `/docs` returned 200
+  - Watch server restarted cleanly after the Phase 4 changes
+- Known issues:
+  - `npm run worker` must be running for durable outbox cache invalidation. Writes also bump versions immediately after commit.
+  - Cache metrics are per process.
+  - Socket.IO is not attached yet. The hub records targeted notices only.
+  - Docker is still unavailable on this workstation.
+- Review/approval: waiting for Phase 4 gate review. Phase 5 has not started.

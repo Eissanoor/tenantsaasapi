@@ -51,6 +51,8 @@ export async function startTestRuntime() {
     config,
     logger,
     redisClients,
+    cache: app.locals.cache,
+    realtime: app.locals.realtime,
     async stop() {
       await disconnectRedis(redisClients, logger);
       await disconnectDatabase(logger);

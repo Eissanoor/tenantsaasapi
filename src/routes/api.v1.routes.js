@@ -48,11 +48,11 @@ function dispatchAction({ actions, controller, scope }) {
   };
 }
 
-export function createApiV1Router({ config, redisClients, logger }) {
+export function createApiV1Router({ config, redisClients, logger, cache, realtime }) {
   const router = Router();
-  const auth = createAuthController({ config, redisClients, logger });
-  const platform = createPlatformController({ config, logger });
-  const tenant = createTenantController({ config, logger });
+  const auth = createAuthController({ config, redisClients, logger, cache });
+  const platform = createPlatformController({ config, logger, cache, realtime });
+  const tenant = createTenantController({ config, logger, cache, realtime });
   const requireAuth = authenticate(config);
 
   router.get('/', (_req, res) => {
